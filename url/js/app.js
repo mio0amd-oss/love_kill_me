@@ -198,10 +198,27 @@
         }
       });
       state.controller = controller;
-      // پخش را واقعاً شروع کن (برای native و DASH قبلاً play صدا زده نمی‌شد)
-      els.video.play().catch(function () {});
-      els.spinner.classList.remove("active");
-      setStatus("در حال پخش");
+      // پخش را واقعاً شروع کن (برای native و DASH قبلاً play صدا زده نمی‌شد).
+      // اگر مرورگر پخش با صدا را بدون ژست کاربر رد کرد، بی‌صدا تلاش کن و به کاربر بگو.
+      els.video.play().then(function () {
+        els.spinner.classList.remove("active");
+        setStatus("در حال پخش");
+      }).catch(function (err) {
+        els.spinner.classList.remove("active");
+        if (err && err.name === "NotAllowedError") {
+          els.video.muted = true;
+          els.muteBtn.textContent = "🔇";
+          els.video.play().then(function () {
+            setStatus("در حال پخش (بی‌صدا) — برای صدا روی ویدیو بزنید");
+          }).catch(function () {
+            showError("مرورگر اجازه پخش نداد. روی ویدیو بزنید تا پخش شود.");
+            setStatus("");
+          });
+        } else {
+          showError("پخش شروع نشد: " + (err && err.message ? err.message : err));
+          setStatus("");
+        }
+      });
     } catch (e) {
       els.spinner.classList.remove("active");
       showError("پخش شروع نشد: " + (e && e.message ? e.message : e));
@@ -277,6 +294,8 @@
     // events
     els.video.addEventListener("timeupdate", updateProgress);
     els.video.addEventListener("loadedmetadata", updateProgress);
+    // زدن روی خود ویدیو = پخش/توقف (یک ژست واقعی کاربر که مرورگر قبول می‌کند)
+    els.video.addEventListener("click", togglePlay);
     els.video.addEventListener("ended", function () { els.playPauseBtn.textContent = "▶"; });
     els.video.addEventListener("play", function () { els.playPauseBtn.textContent = "⏸"; });
     els.video.addEventListener("pause", function () { els.playPauseBtn.textContent = "▶"; });

@@ -275,6 +275,13 @@
     }
     togglePlay();
   }
+  // زدن روی خود ویدیو: اگر کنترل‌ها پنهان بودند، فقط آن‌ها را نشان بده و پخش را عوض نکن؛
+  // در غیر این صورت پخش/توقف (مثل یوتیوب)
+  let controlsHiddenAtDown = false;
+  function handleVideoTap() {
+    if (controlsHiddenAtDown) return;
+    handleBigPlay();
+  }
   function seek(delta) {
     const v = els.video;
     if (isFinite(v.duration)) {
@@ -329,8 +336,11 @@
     // events
     els.video.addEventListener("timeupdate", updateProgress);
     els.video.addEventListener("loadedmetadata", updateProgress);
-    // زدن روی خود ویدیو = پخش/توقف (یک ژست واقعی کاربر که مرورگر قبول می‌کند)
-    els.video.addEventListener("click", handleBigPlay);
+    // زدن روی خود ویدیو = نمایش کنترل‌ها (اگر پنهان بودند) یا پخش/توقف
+    els.video.addEventListener("pointerdown", function () {
+      controlsHiddenAtDown = els.controls.classList.contains("hidden");
+    });
+    els.video.addEventListener("click", handleVideoTap);
     els.video.addEventListener("ended", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });
     els.video.addEventListener("play", function () { els.playPauseBtn.textContent = "⏸"; els.bigPlayBtn.classList.add("hidden"); });
     els.video.addEventListener("pause", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });

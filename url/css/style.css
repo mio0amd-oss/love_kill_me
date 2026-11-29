@@ -228,10 +228,7 @@ select { min-width: 120px; }
   transition: opacity .25s ease, transform .25s ease;
   z-index: 6;
 }
-.controls.hidden { background: transparent; pointer-events: none; }
-/* وقتی کنترل‌ها خودکار پنهان می‌شوند، نوار پیشرفت همچنان دیده و لمس می‌شود؛ فقط دکمه‌ها محو می‌شوند */
-.controls.hidden .controls-row { opacity: 0; transform: translateY(12px); pointer-events: none; }
-.controls.hidden .progress { opacity: 1; pointer-events: auto; }
+.controls.hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
 .controls-row {
   display: flex;
   align-items: center;

@@ -206,6 +206,9 @@
         setStatus("در حال پخش");
       }).catch(function (err) {
         els.spinner.classList.remove("active");
+        // پخش شروع نشد: دکمه‌ها را به حالت توقف برگردان تا دکمه بزرگ وسط دیده شود
+        els.playPauseBtn.textContent = "▶";
+        els.bigPlayBtn.classList.remove("hidden");
         if (err && err.name === "NotAllowedError") {
           els.video.muted = true;
           els.muteBtn.textContent = "🔇";
@@ -246,6 +249,12 @@
   function togglePlay() {
     const v = els.video;
     if (v.paused) { v.play().catch(function () {}); els.playPauseBtn.textContent = "⏸"; }
+    // اگر در حال پخش است ولی بی‌صداست، زدن روی ویدیو اول صدا را برمی‌گرداند، نه توقف
+    else if (v.muted) {
+      v.muted = false;
+      els.muteBtn.textContent = "🔊";
+      setStatus("در حال پخش");
+    }
     else { v.pause(); els.playPauseBtn.textContent = "▶"; }
   }
   function seek(delta) {

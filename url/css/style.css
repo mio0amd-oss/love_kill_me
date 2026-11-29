@@ -123,6 +123,12 @@ select, input[type="number"], input[type="color"], input[type="range"] {
 input[type="range"] { padding: 0; }
 select { min-width: 120px; }
 
+/* اتاق گفتگو */
+.rooms-card .rooms-body { display: block; }
+.rooms-card.collapsed .rooms-body { display: none; }
+.rooms-card.collapsed { padding-bottom: 10px; }
+.chat-messages { overscroll-behavior: contain; }
+
 /* Link box — جدا و مشخص، بالای صفحه */
 .link-box {
   border: 1px solid rgba(255, 77, 77, .45);
@@ -222,12 +228,16 @@ select { min-width: 120px; }
   transition: opacity .25s ease, transform .25s ease;
   z-index: 6;
 }
-.controls.hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.controls.hidden { background: transparent; pointer-events: none; }
+/* وقتی کنترل‌ها خودکار پنهان می‌شوند، نوار پیشرفت همچنان دیده و لمس می‌شود؛ فقط دکمه‌ها محو می‌شوند */
+.controls.hidden .controls-row { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.controls.hidden .progress { opacity: 1; pointer-events: auto; }
 .controls-row {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  transition: opacity .25s ease, transform .25s ease;
 }
 /* ردیف اصلی کنترل‌ها: پخش، عقب/جلو، زمان، تمام‌صفحه */
 .controls-row.main { flex-wrap: nowrap; }
@@ -267,17 +277,43 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
   border-radius: 4px;
   cursor: pointer;
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+}
+/* ناحیه لمس بزرگ‌تر از خود نوار (برای انگشت در موبایل) */
+.progress::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: -12px; bottom: -12px;
 }
 .progress .buffered {
   position: absolute; left: 0; top: 0; bottom: 0;
   background: rgba(255,255,255,.25);
   width: 0%;
+  border-radius: 4px;
 }
 .progress .played {
   position: absolute; left: 0; top: 0; bottom: 0;
   background: var(--accent);
   width: 0%;
+  border-radius: 4px;
+}
+/* دستگیره گرد روی نوار — در موبایل همیشه دیده می‌شود */
+.progress .thumb {
+  position: absolute;
+  top: 50%; left: 0;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 5px rgba(0,0,0,.7);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+.progress:hover .thumb, .progress.dragging .thumb { opacity: 1; }
+@media (pointer: coarse) {
+  .progress .thumb { opacity: 1; }
+  .progress { height: 10px; }
 }
 .time { font-size: .85rem; color: var(--muted); min-width: 110px; text-align: center; }
 

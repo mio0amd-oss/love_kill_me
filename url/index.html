@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=20261130-3" />
-  <link rel="stylesheet" href="css/responsive.css?v=20261130-3" />
+  <link rel="stylesheet" href="css/style.css?v=20261130-4" />
+  <link rel="stylesheet" href="css/responsive.css?v=20261130-4" />
 </head>
 <body>
   <div class="app">
@@ -29,7 +29,7 @@
     </section>
 
     <section class="player-wrap" id="playerWrap">
-      <video id="video" playsinline></video>
+      <video id="video" playsinline preload="auto"></video>
       <button class="big-play" id="bigPlayBtn" aria-label="پخش">▶</button>
       <div class="subtitle-layer bottom" id="subtitleLayer">
         <span class="subtitle-text hidden" id="subtitleText"></span>
@@ -39,6 +39,7 @@
         <div class="progress" id="progress">
           <div class="buffered" id="bufferedBar"></div>
           <div class="played" id="playedBar"></div>
+          <div class="thumb" id="progressThumb"></div>
         </div>
         <div class="controls-row main">
           <button class="icon" id="playPauseBtn" title="پخش/توقف">▶</button>
@@ -118,12 +119,18 @@
       </div>
     </section>
 
-    <section class="card">
-      <h3 style="margin-bottom:10px;">اتاق‌های فیلم و گفتگوی زنده</h3>
+    <section class="card rooms-card" id="roomsCard">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+        <h3>اتاق‌های فیلم و گفتگوی زنده</h3>
+        <button class="btn small ghost" id="roomsToggle">▲ بستن</button>
+      </div>
+      <div class="rooms-body" id="roomsBody">
       <div class="settings-grid">
         <div class="field">
           <label>آدرس سرور گفتگو</label>
           <input type="text" id="chatServerUrl" placeholder="http://localhost:3001" style="direction:ltr;text-align:left;" />
+          <button class="btn small" id="connectChatBtn" style="margin-top:6px;">اتصال</button>
+          <div class="hint">روی گوشی، سرور باید با آدرس اینترنتی در دسترس باشد؛ localhost روی گوشی کار نمی‌کند.</div>
         </div>
         <div class="field">
           <label>نام شما</label>
@@ -194,6 +201,7 @@
           </div>
         </div>
       </div>
+      </div>
     </section>
 
     <div class="footer-note">
@@ -201,12 +209,12 @@
     </div>
   </div>
 
-  <script src="libraries/socket.io.min.js?v=20261130-3"></script>
-  <script src="js/utils.js?v=20261130-3"></script>
-  <script src="js/subtitles.js?v=20261130-3"></script>
-  <script src="js/streaming.js?v=20261130-3"></script>
-  <script src="js/controls.js?v=20261130-3"></script>
-  <script src="js/app.js?v=20261130-3"></script>
-  <script src="js/rooms.js?v=20261130-3"></script>
+  <script src="libraries/socket.io.min.js?v=20261130-4"></script>
+  <script src="js/utils.js?v=20261130-4"></script>
+  <script src="js/subtitles.js?v=20261130-4"></script>
+  <script src="js/streaming.js?v=20261130-4"></script>
+  <script src="js/controls.js?v=20261130-4"></script>
+  <script src="js/app.js?v=20261130-4"></script>
+  <script src="js/rooms.js?v=20261130-4"></script>
 </body>
 </html>

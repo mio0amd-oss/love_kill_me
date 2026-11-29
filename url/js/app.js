@@ -14,6 +14,7 @@
     progress: $("#progress"),
     buffered: $("#bufferedBar"),
     played: $("#playedBar"),
+    progressThumb: $("#progressThumb"),
     time: $("#timeDisplay"),
     playPauseBtn: $("#playPauseBtn"),
     seekBackBtn: $("#seekBackBtn"),
@@ -194,8 +195,13 @@
           }
         },
         onBuffering: function (b) {
-          if (b) els.spinner.classList.add("active");
-          else els.spinner.classList.remove("active");
+          if (b) {
+            els.spinner.classList.add("active");
+            if (!els.video.paused) setStatus("در حال بافر...");
+          } else {
+            els.spinner.classList.remove("active");
+            if (!els.video.paused) setStatus("در حال پخش");
+          }
         }
       });
       state.controller = controller;
@@ -235,6 +241,7 @@
     if (!isFinite(v.duration) || v.duration <= 0) return;
     const pct = (v.currentTime / v.duration) * 100;
     els.played.style.width = pct + "%";
+    if (els.progressThumb) els.progressThumb.style.left = pct + "%";
     // buffered
     try {
       if (v.buffered && v.buffered.length) {
@@ -310,7 +317,14 @@
       fullscreen: toggleFullscreen,
       mute: toggleMute
     });
-    Controls.bindProgress(els.progress, els.video, null);
+    Controls.bindProgress(els.progress, els.video, function (t, pct) {
+      // بازخورد فوری هنگام کشیدن نوار، بدون انتظار برای timeupdate
+      els.played.style.width = (pct * 100) + "%";
+      if (els.progressThumb) els.progressThumb.style.left = (pct * 100) + "%";
+      if (isFinite(els.video.duration)) {
+        els.time.textContent = Utils.formatTime(t) + " / " + Utils.formatTime(els.video.duration);
+      }
+    });
 
     // events
     els.video.addEventListener("timeupdate", updateProgress);

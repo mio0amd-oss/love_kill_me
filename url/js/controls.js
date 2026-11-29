@@ -46,20 +46,38 @@
     let dragging = false;
     function seekToEvent(e) {
       const rect = progressEl.getBoundingClientRect();
-      const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+      const x = (e.clientX != null ? e.clientX : (e.touches ? e.touches[0].clientX : 0)) - rect.left;
       const pct = Math.max(0, Math.min(1, x / rect.width));
       if (isFinite(video.duration) && video.duration > 0) {
         const t = pct * video.duration;
         video.currentTime = t;
-        if (onSeek) onSeek(t);
+        if (onSeek) onSeek(t, pct);
       }
     }
-    progressEl.addEventListener("mousedown", function (e) { dragging = true; seekToEvent(e); });
-    progressEl.addEventListener("touchstart", function (e) { dragging = true; seekToEvent(e); }, { passive: true });
-    window.addEventListener("mousemove", function (e) { if (dragging) seekToEvent(e); });
-    window.addEventListener("touchmove", function (e) { if (dragging) seekToEvent(e); }, { passive: true });
-    window.addEventListener("mouseup", function () { dragging = false; });
-    window.addEventListener("touchend", function () { dragging = false; });
+    function down(e) {
+      dragging = true;
+      progressEl.classList.add("dragging");
+      if (e.preventDefault) e.preventDefault();
+      try { if (e.pointerId != null) progressEl.setPointerCapture(e.pointerId); } catch (err) {}
+      seekToEvent(e);
+    }
+    function move(e) { if (dragging) seekToEvent(e); }
+    function up() { dragging = false; progressEl.classList.remove("dragging"); }
+    if (window.PointerEvent) {
+      // Pointer Events: یک مسیر واحد برای لمس و موس — روی کروم اندروید مطمئن‌تر است
+      progressEl.addEventListener("pointerdown", down);
+      progressEl.addEventListener("pointermove", move);
+      progressEl.addEventListener("pointerup", up);
+      progressEl.addEventListener("pointercancel", up);
+    } else {
+      progressEl.addEventListener("mousedown", function (e) { dragging = true; progressEl.classList.add("dragging"); seekToEvent(e); });
+      progressEl.addEventListener("touchstart", function (e) { dragging = true; progressEl.classList.add("dragging"); seekToEvent(e); }, { passive: true });
+      window.addEventListener("mousemove", function (e) { if (dragging) seekToEvent(e); });
+      window.addEventListener("touchmove", function (e) { if (dragging) seekToEvent(e); }, { passive: true });
+      window.addEventListener("mouseup", up);
+      window.addEventListener("touchend", up);
+      window.addEventListener("touchcancel", up);
+    }
   };
 
   global.Controls = Controls;

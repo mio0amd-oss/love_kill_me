@@ -28,7 +28,10 @@
     chatInput: null,
     sendChatBtn: null,
     leaveRoomBtn: null,
-    hostControls: null
+    hostControls: null,
+    roomsCard: null,
+    roomsToggle: null,
+    connectChatBtn: null
   };
 
   const state = {
@@ -378,6 +381,21 @@
     els.sendChatBtn = $("#sendChatBtn");
     els.leaveRoomBtn = $("#leaveRoomBtn");
     els.hostControls = $("#hostControls");
+    els.roomsCard = $("#roomsCard");
+    els.roomsToggle = $("#roomsToggle");
+    els.connectChatBtn = $("#connectChatBtn");
+
+    // اتاق گفتگو در موبایل پیش‌فرض جمع‌شده تا صفحه خلوت بماند
+    if (els.roomsCard && window.innerWidth <= 640) els.roomsCard.classList.add("collapsed");
+    if (els.roomsToggle) {
+      els.roomsToggle.textContent = (els.roomsCard && els.roomsCard.classList.contains("collapsed")) ? "▼ باز کردن" : "▲ بستن";
+      els.roomsToggle.addEventListener("click", function () {
+        if (!els.roomsCard) return;
+        els.roomsCard.classList.toggle("collapsed");
+        els.roomsToggle.textContent = els.roomsCard.classList.contains("collapsed") ? "▼ باز کردن" : "▲ بستن";
+      });
+    }
+    if (els.connectChatBtn) els.connectChatBtn.addEventListener("click", function () { connect(); });
 
     if (els.serverUrl) {
       const saved = localStorage.getItem("chatServerUrl");
@@ -427,7 +445,12 @@
       }, 500);
     }
 
-    connect();
+    // اتصال خودکار فقط وقتی آدرس ذخیره‌شده هست یا صفحه روی همان دستگاه سرو می‌شود؛
+    // روی گوشی، localhost بی‌فایده تلاش می‌کند و باتری می‌خورد
+    const savedUrl = localStorage.getItem("chatServerUrl");
+    const host = window.location.hostname;
+    if (savedUrl || host === "localhost" || host === "127.0.0.1" || host === "") connect();
+    else setStatus("برای گفتگو، آدرس سرور را وارد و روی «اتصال» بزنید.");
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);

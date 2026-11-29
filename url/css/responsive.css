@@ -45,6 +45,10 @@
   .controls-row.sub select { font-size: .8rem; }
   .time { min-width: 90px; font-size: .8rem; }
   .chat-messages { height: 200px; }
+  /* اتاق گفتگو در موبایل: ورودی‌های بلندتر و راحت‌تر */
+  .rooms-card input[type="text"],
+  .rooms-card input[type="password"] { min-height: 48px; }
+  .rooms-card .row .btn { min-height: 48px; }
   .card { margin-left: 10px; margin-right: 10px; }
   .error-box { margin-left: 10px; margin-right: 10px; }
   .footer-note { padding: 0 12px; }

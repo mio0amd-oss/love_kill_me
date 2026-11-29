@@ -49,8 +49,11 @@
       const x = (e.clientX != null ? e.clientX : (e.touches ? e.touches[0].clientX : 0)) - rect.left;
       const pct = Math.max(0, Math.min(1, x / rect.width));
       if (isFinite(video.duration) && video.duration > 0) {
+        // اگر ویدیو تمام شده بود و حالا عقب کشیده شد، پخش را از همان‌جا ادامه بده (مثل یوتیوب)
+        const wasEnded = video.ended;
         const t = pct * video.duration;
         video.currentTime = t;
+        if (wasEnded) { video.play().catch(function () {}); }
         if (onSeek) onSeek(t, pct);
       }
     }

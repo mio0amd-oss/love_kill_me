@@ -341,7 +341,7 @@
       controlsHiddenAtDown = els.controls.classList.contains("hidden");
     });
     els.video.addEventListener("click", handleVideoTap);
-    els.video.addEventListener("ended", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });
+    els.video.addEventListener("ended", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); setStatus("پایان"); });
     els.video.addEventListener("play", function () { els.playPauseBtn.textContent = "⏸"; els.bigPlayBtn.classList.add("hidden"); });
     els.video.addEventListener("pause", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });
 

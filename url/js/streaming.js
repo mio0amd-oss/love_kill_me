@@ -109,6 +109,14 @@
         qualities = (hls.levels || []).map(function (l, i) {
           return { index: i, label: (l.height ? l.height + "p" : "کیفیت " + (i + 1)), height: l.height || 0, bitrate: l.bitrate || 0 };
         }).sort(function (a, b) { return (b.height - a.height) || (b.bitrate - a.bitrate); });
+        // حذف کیفیت‌های تکراری با همان ارتفاع (فقط بالاترین بیت‌ریت هر ارتفاع می‌ماند)
+        const seenHeights = {};
+        qualities = qualities.filter(function (q) {
+          if (!q.height) return true;
+          if (seenHeights[q.height]) return false;
+          seenHeights[q.height] = true;
+          return true;
+        });
         if (!qualities.length) qualities = [{ index: "auto", label: "خودکار", height: 0, bitrate: 0 }];
         else qualities.unshift({ index: "auto", label: "خودکار", height: 0, bitrate: 0 });
         audioTracks = (hls.audioTracks || []).map(function (t, i) {

@@ -2,207 +2,668 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#050202" />
-  <title>پلیر یونیورسال URL — subkazani.ir/Url</title>
-  <meta name="description" content="پلیر یونیورسال URL برای پخش ویدیو از آدرس مستقیم، HLS و DASH با پشتیبانی از زیرنویس فارسی." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>?</title>
+  <meta name="description" content="" />
+  <meta name="theme-color" content="#0a0101" />
+  <meta property="og:title" content="subkazani" />
+  <meta property="og:description" content="" />
+  <meta property="og:image" content="https://subkazani.ir/avatar.jpg" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%230a0101'/%3E%3Cpath d='M50 8 L62 42 L92 50 L62 58 L50 92 L38 58 L8 50 L38 42 Z' fill='%23c81e1e'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/responsive.css" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600&family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Cinzel:wght@500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600&family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Cinzel:wght@500;600&display=swap" /><style>#loadingScreen{display:none}.fade-section{opacity:1;transform:none}</style></noscript>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Vazirmatn', sans-serif;
+      min-height: 100vh;
+      background-color: #050202;
+      background-image:
+        radial-gradient(circle at 25% 15%, rgba(139, 0, 0, 0.30), transparent 55%),
+        radial-gradient(circle at 85% 75%, rgba(90, 5, 5, 0.34), transparent 55%),
+        linear-gradient(165deg, #000000 0%, #0d0303 25%, #1c0505 50%, #2b0505 75%, #3d0808 100%);
+      background-attachment: fixed;
+      background-size: cover;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* پس‌زمینه سفارشی back.jpg در صورت وجود */
+    body.custom-bg {
+      background-image: url('back.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+    }
+
+    /* همه بخش‌های محتوا */
+    .header, .content, .gap-footer { position: relative; z-index: 1; }
+
+    /* ---- هدر سبک کانال تلگرامی ---- */
+    .header {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 34px 20px 0;
+    }
+
+    .long-line {
+      width: 88%;
+      max-width: 520px;
+      height: 1.5px;
+      margin-bottom: 30px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55) 20%, rgba(255, 255, 255, 0.55) 80%, transparent);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.3);
+    }
+
+    .avatar-frame {
+      width: 176px;
+      height: 176px;
+      filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 28px rgba(139, 0, 0, 0.45));
+    }
+
+    .avatar {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      overflow: hidden;
+      background: radial-gradient(circle at 32% 28%, #5c0e0e, #0a0101 75%);
+      box-shadow:
+        inset 0 0 22px rgba(0, 0, 0, 0.65),
+        inset 0 2px 3px rgba(255, 255, 255, 0.15);
+    }
+
+    .avatar::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.30), transparent 45%);
+      mix-blend-mode: overlay;
+      pointer-events: none;
+    }
+
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .channel-name {
+      margin-top: 16px;
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      direction: ltr;
+      background: linear-gradient(90deg, #ffffff, #e8b4b4 45%, #ffffff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-shadow: 0 0 18px rgba(139, 0, 0, 0.35);
+    }
+
+    /* ---- محتوای اصلی ---- */
+    .content {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 46px 20px 0;
+    }
+
+    .quote-box {
+      padding: 20px 30px;
+      border: 0.6px solid rgba(255, 255, 255, 0.22);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    .fa-nastaliq {
+      font-family: 'Noto Nastaliq Urdu', serif;
+      font-size: clamp(1.35rem, 4.2vw, 1.9rem);
+      font-weight: 600;
+      color: #f2e4e4;
+      margin-bottom: 10px;
+      text-shadow: 0 0 14px rgba(139, 0, 0, 0.45);
+    }
+
+    .en-text {
+      font-size: clamp(0.95rem, 2.8vw, 1.2rem);
+      font-weight: 300;
+      letter-spacing: 3px;
+      color: rgba(255, 255, 255, 0.7);
+      direction: ltr;
+    }
+
+    /* ---- دایره‌های موسیقی، هرکدوم توی یه ردیف جدا ---- */
+    .morse-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 92px;
+      margin: 58px 0 30px;
+      width: 100%;
+      max-width: 900px;
+    }
+
+    .music-row {
+      display: flex;
+      align-items: center;
+      direction: ltr;
+      gap: 22px;
+      width: 100%;
+      padding: 0 20px;
+    }
+
+    .row-text-left { flex-direction: row-reverse; justify-content: flex-start; }
+    .row-text-right { flex-direction: row; justify-content: flex-end; }
+
+    .side-caption {
+      max-width: 150px;
+      text-align: center;
+      direction: rtl;
+      flex-shrink: 0;
+    }
+
+    .side-caption .fa-nastaliq {
+      font-size: clamp(0.95rem, 3.4vw, 1.2rem);
+      margin-bottom: 6px;
+    }
+
+    .side-caption .en-text {
+      font-size: clamp(0.7rem, 2.2vw, 0.85rem);
+      letter-spacing: 1.5px;
+    }
+
+    /* ---- تنظیمات ریسپانسیو موبایل ---- */
+    @media (max-width: 480px) {
+      .morse-container {
+        gap: 64px;
+      }
+      .music-row {
+        flex-direction: column !important;
+        gap: 16px;
+      }
+      .side-caption {
+        max-width: 280px;
+      }
+      .circular-morse {
+        width: 128px;
+        height: 128px;
+      }
+    }
+
+    .circular-morse {
+      position: relative;
+      width: 140px;
+      height: 140px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .morse-text-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      animation: spin 26s linear infinite;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    .morse-text-svg text {
+      font-family: 'Cinzel', serif;
+      font-size: 8.5px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      fill: rgba(255, 255, 255, 0.55);
+    }
+
+    .morse-circle {
+      position: absolute;
+      inset: 20px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 33% 28%, #6e0f0f, #0a0101 78%);
+      box-shadow:
+        0 12px 26px rgba(0, 0, 0, 0.6),
+        0 0 24px rgba(139, 0, 0, 0.5),
+        inset 0 2px 4px rgba(255, 255, 255, 0.14),
+        inset 0 -6px 12px rgba(0, 0, 0, 0.55);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .morse-circle::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.28), transparent 45%);
+      mix-blend-mode: overlay;
+      pointer-events: none;
+    }
+
+    .circular-morse:hover .morse-circle {
+      transform: scale(1.06);
+      box-shadow:
+        0 14px 30px rgba(0, 0, 0, 0.65),
+        0 0 34px rgba(139, 0, 0, 0.7),
+        inset 0 2px 4px rgba(255, 255, 255, 0.16),
+        inset 0 -6px 12px rgba(0, 0, 0, 0.55);
+    }
+
+    .morse-symbol {
+      font-size: 2.1rem;
+      color: #fff;
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.55), 0 0 22px rgba(139, 0, 0, 0.85);
+      user-select: none;
+    }
+
+    .circular-morse:focus-visible .morse-circle {
+      outline: 2px solid rgba(255, 255, 255, 0.7);
+      outline-offset: 4px;
+    }
+
+    /* ---- فوتر ---- */
+    .gap-footer {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .footer {
+      text-align: center;
+      padding: 30px 16px 26px;
+      font-size: 0.65rem;
+      letter-spacing: 0.5px;
+      color: rgba(255, 255, 255, 0.4);
+      direction: ltr;
+    }
+
+    /* ---- نشانگر پخش ---- */
+    .playing-indicator {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(20, 3, 3, 0.85);
+      border: 1px solid rgba(139, 0, 0, 0.5);
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      z-index: 5;
+    }
+    .playing-indicator.active {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ---- صفحه لودینگ اولیه ---- */
+    #loadingScreen {
+      position: fixed;
+      inset: 0;
+      background: #050202;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      transition: opacity 0.7s ease, visibility 0.7s ease;
+    }
+    #loadingScreen.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+    .loading-symbol {
+      font-size: 3rem;
+      color: #c81e1e;
+      text-shadow: 0 0 18px rgba(200, 30, 30, 0.75), 0 0 34px rgba(139, 0, 0, 0.5);
+      animation: loadingPulse 1.4s ease-in-out infinite;
+    }
+    @keyframes loadingPulse {
+      0%, 100% { transform: scale(1); opacity: 0.55; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+
+    /* ---- فید-این بخش‌ها هنگام اسکرول ---- */
+    .fade-section {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity 0.9s ease, transform 0.9s ease;
+    }
+    .fade-section.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ---- نشانگر دایره فعال (در حال پخش) ---- */
+    .circular-morse.now-playing .morse-circle {
+      box-shadow:
+        0 12px 26px rgba(0, 0, 0, 0.6),
+        0 0 40px rgba(200, 30, 30, 0.95),
+        inset 0 2px 4px rgba(255, 255, 255, 0.18),
+        inset 0 -6px 12px rgba(0, 0, 0, 0.5);
+      animation: playPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes playPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .morse-text-svg, .loading-symbol, .circular-morse.now-playing .morse-circle {
+        animation: none !important;
+      }
+      .fade-section {
+        transition: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+      }
+    }
+  </style>
 </head>
 <body>
-  <div class="app">
-    <header class="header">
-      <h1>پلیر یونیورسال URL</h1>
-      <p>پخش ویدیو از آدرس مستقیم، HLS (M3U8) و DASH (MPD) با پشتیبانی حرفه‌ای از زیرنویس فارسی</p>
-    </header>
 
-    <section class="card">
-      <div class="url-row">
-        <input type="url" id="urlInput" placeholder="آدرس ویدیو را اینجا وارد کنید (http/https, mp4, m3u8, mpd...)" autocomplete="off" />
-        <button class="btn primary" id="playBtn">▶ پخش</button>
-      </div>
-      <div class="hint">نمونه: https://example.com/video.mp4 یا https://example.com/playlist.m3u8</div>
-    </section>
-
-    <section class="player-wrap" id="playerWrap">
-      <video id="video" playsinline crossorigin="anonymous"></video>
-      <div class="subtitle-layer bottom" id="subtitleLayer">
-        <span class="subtitle-text hidden" id="subtitleText"></span>
-      </div>
-      <div class="overlay-status"><div class="spinner" id="spinner"></div></div>
-      <div class="controls" id="controls">
-        <div class="progress" id="progress">
-          <div class="buffered" id="bufferedBar"></div>
-          <div class="played" id="playedBar"></div>
-        </div>
-        <div class="controls-row">
-          <button class="icon" id="playPauseBtn" title="پخش/توقف">▶</button>
-          <button class="icon" id="seekBackBtn" title="۱۰ ثانیه عقب">⏪</button>
-          <button class="icon" id="seekFwdBtn" title="۱۰ ثانیه جلو">⏩</button>
-          <button class="icon" id="muteBtn" title="بی‌صدا">🔊</button>
-          <input type="range" id="volumeRange" min="0" max="1" step="0.01" value="1" />
-          <span class="time" id="timeDisplay">00:00 / 00:00</span>
-          <select id="speedSelect" title="سرعت">
-            <option value="0.5">0.5x</option>
-            <option value="0.75">0.75x</option>
-            <option value="1" selected>1x</option>
-            <option value="1.25">1.25x</option>
-            <option value="1.5">1.5x</option>
-            <option value="1.75">1.75x</option>
-            <option value="2">2x</option>
-          </select>
-          <select id="qualitySelect" title="کیفیت"></select>
-          <select id="audioTrackSelect" title="صوت"></select>
-          <button class="icon" id="fullscreenBtn" title="تمام‌صفحه">⛶</button>
-        </div>
-      </div>
-    </section>
-
-    <div class="error-box" id="errorBox"></div>
-    <div class="hint" id="statusText" style="text-align:center;margin-top:6px;"></div>
-
-    <section class="card">
-      <h3 style="margin-bottom:10px;">زیرنویس</h3>
-      <div class="row">
-        <input type="text" id="subtitleUrl" placeholder="آدرس فایل زیرنویس (srt/vtt/ass/ssa)" style="flex:1;min-width:200px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);direction:ltr;" />
-        <input type="file" id="subtitleFile" accept=".srt,.vtt,.ass,.ssa,.txt" />
-        <button class="btn small" id="addSubtitleBtn">افزودن زیرنویس</button>
-        <button class="btn small ghost" id="removeSubtitleBtn">حذف</button>
-      </div>
-      <div class="row" style="margin-top:10px;">
-        <label>انتخاب زیرنویس:</label>
-        <select id="subtitleSelect"></select>
-      </div>
-      <div class="sub-settings" style="margin-top:12px;">
-        <div class="field">
-          <label>اندازه فونت</label>
-          <input type="range" id="subFontSize" min="0.8" max="2.5" step="0.1" value="1.1" />
-        </div>
-        <div class="field">
-          <label>رنگ متن</label>
-          <input type="color" id="subColor" value="#ffffff" />
-        </div>
-        <div class="field">
-          <label>رنگ پس‌زمینه</label>
-          <input type="color" id="subBgColor" value="#000000" />
-        </div>
-        <div class="field">
-          <label>شفافیت پس‌زمینه</label>
-          <input type="range" id="subBgOpacity" min="0" max="1" step="0.05" value="0.55" />
-        </div>
-        <div class="field">
-          <label>موقعیت</label>
-          <select id="subPosition">
-            <option value="bottom">پایین</option>
-            <option value="top">بالا</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>تاخیر (ثانیه)</label>
-          <input type="number" id="subDelay" step="0.1" value="0" />
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3 style="margin-bottom:10px;">راهنمای کلیدهای میانبر</h3>
-      <div class="hint">
-        Space: پخش/توقف • ← : ۱۰ ثانیه عقب • → : ۱۰ ثانیه جلو • ↑ : افزایش صدا • ↓ : کاهش صدا • F : تمام‌صفحه • M : بی‌صدا
-      </div>
-    </section>
-
-    <section class="card">
-      <h3 style="margin-bottom:10px;">اتاق‌های فیلم و گفتگوی زنده</h3>
-      <div class="settings-grid">
-        <div class="field">
-          <label>آدرس سرور گفتگو</label>
-          <input type="text" id="chatServerUrl" placeholder="http://localhost:3001" style="direction:ltr;text-align:left;" />
-        </div>
-        <div class="field">
-          <label>نام شما</label>
-          <input type="text" id="chatUserName" placeholder="نام نمایشی" />
-        </div>
-      </div>
-      <div class="hint" id="roomStatus" style="margin-top:8px;"></div>
-
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:14px;">
-        <div>
-          <h4 style="margin-bottom:8px;">ایجاد اتاق</h4>
-          <div class="settings-grid">
-            <div class="field">
-              <label>نام اتاق</label>
-              <input type="text" id="roomName" placeholder="نام اتاق" />
-            </div>
-            <div class="field">
-              <label>نوع اتاق</label>
-              <select id="roomType">
-                <option value="public">عمومی</option>
-                <option value="private">خصوصی</option>
-              </select>
-            </div>
-            <div class="field" id="roomPasswordWrap" style="display:none;">
-              <label>رمز عبور</label>
-              <input type="password" id="roomPassword" placeholder="رمز عبور اتاق" />
-            </div>
-          </div>
-          <div class="row" style="margin-top:10px;">
-            <button class="btn primary small" id="createRoomBtn">ایجاد اتاق</button>
-          </div>
-
-          <h4 style="margin:14px 0 8px;">پیوستن به اتاق</h4>
-          <div class="row">
-            <input type="text" id="joinRoomId" placeholder="شناسه اتاق" style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);direction:ltr;" />
-            <input type="password" id="joinRoomPassword" placeholder="رمز (در صورت خصوصی)" style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);" />
-            <button class="btn small" id="joinRoomBtn">پیوستن</button>
-          </div>
-
-          <h4 style="margin:14px 0 8px;">اتاق‌های عمومی فعال</h4>
-          <button class="btn small ghost" id="refreshRoomsBtn" style="margin-bottom:8px;">به‌روزرسانی</button>
-          <div id="publicRooms"></div>
-        </div>
-
-        <div id="currentRoomPanel" style="display:none;">
-          <h4 style="margin-bottom:8px;">اتاق فعلی</h4>
-          <div class="room-info">
-            <div><strong>نام:</strong> <span id="currentRoomName"></span></div>
-            <div><strong>نوع:</strong> <span id="currentRoomType"></span></div>
-            <div><strong>میزبان:</strong> <span id="currentRoomHost"></span></div>
-            <div><strong>اعضا:</strong> <span id="currentRoomCount"></span></div>
-          </div>
-          <div class="row" style="margin-top:8px;">
-            <input type="text" id="inviteLink" readonly style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);direction:ltr;" />
-            <button class="btn small" id="copyInviteBtn">کپی لینک</button>
-            <button class="btn small ghost" id="leaveRoomBtn">خروج</button>
-          </div>
-          <div id="hostControls" style="margin-top:8px;display:none;" class="hint">شما میزبان هستید: می‌توانید پیام‌ها را حذف و کاربران را مدیریت کنید.</div>
-
-          <h4 style="margin:14px 0 8px;">اعضا</h4>
-          <div id="membersList" class="members-list"></div>
-
-          <h4 style="margin:14px 0 8px;">گفتگو</h4>
-          <div id="chatMessages" class="chat-messages"></div>
-          <div class="row" style="margin-top:8px;">
-            <input type="text" id="chatInput" placeholder="پیام خود را بنویسید..." style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);" />
-            <button class="btn small primary" id="sendChatBtn">ارسال</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <div class="footer-note">
-      این ماژول مستقل است و فایل‌های وبسایت موجود را تغییر نمی‌دهد. برای اتصال به /Url راهنمای integration را ببینید.
-    </div>
+  <div id="loadingScreen">
+    <div class="loading-symbol">ꕥ</div>
   </div>
 
-  <script src="libraries/socket.io.min.js"></script>
-  <script src="js/utils.js"></script>
-  <script src="js/subtitles.js"></script>
-  <script src="js/streaming.js"></script>
-  <script src="js/controls.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/rooms.js"></script>
+
+  <header class="header fade-section">
+    <div class="long-line"></div>
+    <div class="avatar-frame">
+      <div class="avatar" id="avatar">
+        <img src="avatar.jpg?v=1792920800118" alt="avatar" onerror="this.style.display='none'" />
+      </div>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="quote-box fade-section">
+      <div class="fa-nastaliq">ادما منزجر کنندن</div>
+      <div class="en-text">질렸어</div>
+    </div>
+
+    <div class="morse-container">
+
+      <div class="music-row row-text-left fade-section" data-id="m-mw9lyqqz3zp">
+        <div class="side-caption">
+          <div class="fa-nastaliq">شماها رو باس گایید ⁦ಠ⁠︵⁠ಠ⁩</div>
+        </div>
+        <div class="circular-morse" data-src="music/shaye-be-nodrat-320-mw9lyk7e.mp3" role="button" tabindex="0" aria-label="پخش موسیقی">
+          <svg class="morse-text-svg" viewBox="0 0 240 240">
+            <defs>
+              <path id="circlePath-m-mw9lyqqz3zp" d="M 120, 120 m -105, 0 a 105,105 0 1,1 210,0 a 105,105 0 1,1 -210,0" fill="none"></path>
+            </defs>
+            <text>
+              <textPath href="#circlePath-m-mw9lyqqz3zp" startOffset="0%" text-anchor="start">
+                &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp;
+              </textPath>
+            </text>
+          </svg>
+          <div class="morse-circle">
+            <div class="morse-symbol">ꕥ</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="music-row row-text-right fade-section" data-id="t-mvnmq1gsetj" style="flex-direction: column; justify-content: center;">
+        <div class="side-caption" style="max-width: 420px;">
+          <div class="fa-nastaliq">باشد که‌همانا بهار را به پاییز ، <br>و گرما اتش را به گرمای لبانت <br>و تنهایی را به بودنت ترجیح دهم <br>که بودنت نفی کننده تسکین و گرمایت  سرد کننده احساسم بود</div>
+        </div>
+        <div class="long-line" style="margin-top: 26px; margin-bottom: 0;"></div>
+      </div>
+
+      <div class="music-row row-text-right fade-section" data-id="t-mw2yes4wede" style="flex-direction: column; justify-content: center;">
+        <div class="side-caption" style="max-width: 420px;">
+          <div class="fa-nastaliq">خدای odin از خدای allah قدرتمند تره <br>چون اعتمادی که بهش داشتن بیشتر بود</div>
+        </div>
+        <div class="long-line" style="margin-top: 26px; margin-bottom: 0;"></div>
+      </div>
+
+      <div class="music-row row-text-right fade-section" data-id="t-mvnn26hqle4" style="flex-direction: column; justify-content: center;">
+        <div class="side-caption" style="max-width: 420px;">
+          <div class="fa-nastaliq">شایدم گوگل یه بات گم کرده که از همه میپرسه</div>
+          <div class="en-text">Are you robot?</div>
+        </div>
+        <div class="long-line" style="margin-top: 26px; margin-bottom: 0;"></div>
+      </div>
+
+      <div class="music-row row-text-right fade-section" data-id="t-mvnmyhc6i5b" style="flex-direction: column; justify-content: center;">
+        <div class="side-caption" style="max-width: 420px;">
+          <div class="fa-nastaliq">چی بود کی بود ؟ کیرم توت</div>
+        <div class="en-text">Fuck u mother fucker</div></div>
+        <div class="long-line" style="margin-top: 26px; margin-bottom: 0;"></div>
+      </div>
+
+      <div class="music-row row-text-right fade-section" data-id="t-mw2ycvl8e7k" style="flex-direction: column; justify-content: center;">
+        <div class="side-caption" style="max-width: 420px;">
+          <div class="fa-nastaliq">درسته ادم ها برای یادگیری به اجتماع نیازمندند <br>اما در تنهایی به بلوغ میرسند</div>
+        </div>
+        <div class="long-line" style="margin-top: 26px; margin-bottom: 0;"></div>
+      </div>
+
+      <div class="music-row row-text-left fade-section" data-id="m-mv7z4oo8zlz">
+        <div class="side-caption">
+          <div class="fa-nastaliq">این منو منفور کنش</div>
+        </div>
+        <div class="circular-morse" data-src="music/cheshmato-az-hame-bedozd-amir-tataloo-ha-mv7z4cn8.m4a" role="button" tabindex="0" aria-label="پخش موسیقی">
+          <svg class="morse-text-svg" viewBox="0 0 240 240">
+            <defs>
+              <path id="circlePath-m-mv7z4oo8zlz" d="M 120, 120 m -105, 0 a 105,105 0 1,1 210,0 a 105,105 0 1,1 -210,0" fill="none"></path>
+            </defs>
+            <text>
+              <textPath href="#circlePath-m-mv7z4oo8zlz" startOffset="0%" text-anchor="start">&nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp;</textPath>
+            </text>
+          </svg>
+          <div class="morse-circle">
+            <div class="morse-symbol">ꕥ</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="music-row row-text-right fade-section" data-id="m-mv7zcqioj9l">
+        <div class="side-caption">
+          <div class="fa-nastaliq">هع ،</div>
+        </div>
+        <div class="circular-morse" data-src="music/behzad-leito-the-don-nesfe-raah-mv7zca1z.mp3" role="button" tabindex="0" aria-label="پخش موسیقی">
+          <svg class="morse-text-svg" viewBox="0 0 240 240">
+            <defs>
+              <path id="circlePath-m-mv7zcqioj9l" d="M 120, 120 m -105, 0 a 105,105 0 1,1 210,0 a 105,105 0 1,1 -210,0" fill="none"></path>
+            </defs>
+            <text>
+              <textPath href="#circlePath-m-mv7zcqioj9l" startOffset="0%" text-anchor="start">&nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp;</textPath>
+            </text>
+          </svg>
+          <div class="morse-circle">
+            <div class="morse-symbol">ꕥ</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="music-row fade-section row-text-left" data-id="m-mvoccvu4pyk">
+        <div class="side-caption">
+          <div class="fa-nastaliq">تواین خونه!</div>
+        </div>
+        <div class="circular-morse" data-src="music/6-144459339703314812-mvocbtb0.mp3" role="button" tabindex="0" aria-label="پخش موسیقی">
+          <svg class="morse-text-svg" viewBox="0 0 240 240">
+            <defs>
+              <path id="circlePath-m-mvoccvu4pyk" d="M 120, 120 m -105, 0 a 105,105 0 1,1 210,0 a 105,105 0 1,1 -210,0" fill="none"></path>
+            </defs>
+            <text>
+              <textPath href="#circlePath-m-mvoccvu4pyk" startOffset="0%" text-anchor="start">&nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp;</textPath>
+            </text>
+          </svg>
+          <div class="morse-circle">
+            <div class="morse-symbol">ꕥ</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="music-row row-text-right fade-section" data-id="m-mw2ymkc57rr">
+        <div class="side-caption">
+          <div class="fa-nastaliq">بغلم کن</div>
+        </div>
+        <div class="circular-morse" data-src="music/ali-alizade-baghalam-kon-320-mw2ylyt8.mp3" role="button" tabindex="0" aria-label="پخش موسیقی">
+          <svg class="morse-text-svg" viewBox="0 0 240 240">
+            <defs>
+              <path id="circlePath-m-mw2ymkc57rr" d="M 120, 120 m -105, 0 a 105,105 0 1,1 210,0 a 105,105 0 1,1 -210,0" fill="none"></path>
+            </defs>
+            <text>
+              <textPath href="#circlePath-m-mw2ymkc57rr" startOffset="0%" text-anchor="start">&nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp; MAYBE &nbsp;•&nbsp; SO &nbsp;•&nbsp; FUCK &nbsp;•&nbsp; YOU &nbsp;•&nbsp; SIK &nbsp;•&nbsp;</textPath>
+            </text>
+          </svg>
+          <div class="morse-circle">
+            <div class="morse-symbol">ꕥ</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <div class="gap-footer">
+    <footer class="footer" id="siteFooter">Hmmm</footer>
+  </div>
+
+  <div class="playing-indicator" id="playingIndicator">در حال پخش...</div>
+
+  <script>
+    // ---- صفحه لودینگ اولیه (سریع) ----
+    (function () {
+      const ls = document.getElementById('loadingScreen');
+      let done = false;
+      function hide() { if (done) return; done = true; if (ls) ls.classList.add('hidden'); }
+      function start() { setTimeout(hide, 250); }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+      setTimeout(hide, 1500); // سقف انتظار
+    })();
+
+    // ---- تشخیص back.jpg برای پس‌زمینه سفارشی ----
+    (function () {
+      const bgImg = new Image();
+      bgImg.onload = function () { document.body.classList.add('custom-bg'); };
+      bgImg.onerror = function () { /* back.jpg موجود نیست: حالت پیش‌فرض */ };
+      bgImg.src = 'back.jpg';
+    })();
+
+    // ---- فید-این بخش‌ها هنگام اسکرول ----
+    (function () {
+      const sections = document.querySelectorAll('.fade-section');
+      if (!('IntersectionObserver' in window)) { sections.forEach((el) => el.classList.add('visible')); return; }
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); }
+        });
+      }, { threshold: 0.15 });
+      sections.forEach((el) => observer.observe(el));
+    })();
+
+    // ---- صدای خیلی ریز هنگام هاور روی دایره‌ها ----
+    (function () {
+      let audioCtx = null;
+      function playHoverTick() {
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 640;
+          gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.04, audioCtx.currentTime + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.18);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.2);
+        } catch (e) { /* Web Audio پشتیبانی نمی‌شود */ }
+      }
+      document.querySelectorAll('.circular-morse').forEach((el) => el.addEventListener('mouseenter', playHoverTick));
+    })();
+
+    // ---- پخش‌کننده‌های موسیقی (فایل صوتی فقط هنگام کلیک بارگذاری می‌شود) ----
+    // هر دایره: data-src="مسیر.mp3"  (سازگار با الگوی قدیمی: id=xButton + <audio id="xAudio">)
+    (function () {
+      const indicator = document.getElementById('playingIndicator');
+
+      function audioFor(button) {
+        if (button._audio) return button._audio;
+        let a = null;
+        const src = button.getAttribute('data-src');
+        if (src) {
+          a = new Audio();
+          a.preload = 'none';
+          a.src = src;
+        } else if (button.id) {
+          a = document.getElementById(button.id.replace(/Button$/, 'Audio'));
+        }
+        if (!a) return null;
+        a.addEventListener('ended', () => { button.classList.remove('now-playing'); indicator.classList.remove('active'); });
+        a.addEventListener('error', () => { button.classList.remove('now-playing'); indicator.classList.remove('active'); });
+        button._audio = a;
+        return a;
+      }
+
+      function stopAll(except) {
+        document.querySelectorAll('.circular-morse').forEach((b) => {
+          const a = b._audio;
+          if (a && a !== except) { a.pause(); a.currentTime = 0; b.classList.remove('now-playing'); }
+        });
+        // الگوی قدیمی: <audio> های بدون data-src
+        document.querySelectorAll('audio').forEach((a) => { if (a !== except && !a.paused) { a.pause(); a.currentTime = 0; } });
+      }
+
+      function toggle(button) {
+        const a = audioFor(button);
+        if (!a) return;
+        if (a.paused) {
+          stopAll(a);
+          a.play()
+            .then(() => { indicator.classList.add('active'); button.classList.add('now-playing'); })
+            .catch(() => { button.classList.remove('now-playing'); indicator.classList.remove('active'); });
+        } else {
+          a.pause();
+          a.currentTime = 0;
+          indicator.classList.remove('active');
+          button.classList.remove('now-playing');
+        }
+      }
+
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest && e.target.closest('.circular-morse');
+        if (!b) return;
+        e.preventDefault();
+        toggle(b);
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const b = e.target.closest && e.target.closest('.circular-morse');
+        if (!b) return;
+        e.preventDefault();
+        toggle(b);
+      });
+    })();
+  </script>
 </body>
 </html>

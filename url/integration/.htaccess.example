@@ -1,0 +1,9 @@
+# Apache example (optional)
+# If module is deployed at /Url directory, no rewrite needed.
+# Example fallback to index.html for SPA-style routing:
+RewriteEngine On
+RewriteBase /Url/
+RewriteRule ^index\.html$ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /Url/index.html [L]

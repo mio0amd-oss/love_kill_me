@@ -1,0 +1,26 @@
+/* Responsive refinements */
+@media (max-width: 768px) {
+  .app { padding: 12px 10px 30px; }
+  .player-wrap { border-radius: 8px; }
+  .subtitle-text { font-size: 1rem; padding: 5px 10px; }
+  .controls { padding: 8px 8px 10px; }
+  .controls button.icon { width: 34px; height: 34px; font-size: .95rem; }
+}
+
+@media (max-width: 480px) {
+  .header h1 { font-size: 1.4rem; }
+  .subtitle-text { font-size: .9rem; line-height: 1.5; }
+  .time { min-width: 80px; }
+  .settings-grid, .sub-settings { grid-template-columns: 1fr; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .player-wrap { aspect-ratio: 16/9; max-height: 70vh; }
+}
+
+/* Touch-friendly larger hit areas */
+@media (pointer: coarse) {
+  .progress { height: 10px; }
+  .btn { min-height: 42px; }
+  input[type="range"] { height: 24px; }
+}

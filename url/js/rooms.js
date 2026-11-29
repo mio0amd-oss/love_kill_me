@@ -115,6 +115,9 @@
       renderMembers();
       renderMessages(true);
       setStatus("به اتاق «" + state.currentRoom.name + "» پیوستید.");
+      // هنگام پیوستن به اتاق، کارت زیرنویس جمع می‌شود تا گفتگو جا باز کند
+      if (window.collapseSubtitleCard) { try { window.collapseSubtitleCard(); } catch (e) {} }
+      if (els.roomsCard) { try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
     });
     s.on("room:memberJoined", function (info) {
       appendSystem(info.name + " به اتاق پیوست.");

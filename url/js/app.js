@@ -43,7 +43,9 @@
     resumeBar: $("#resumeBar"),
     resumeText: $("#resumeText"),
     resumeBtn: $("#resumeBtn"),
-    resumeDismissBtn: $("#resumeDismissBtn")
+    resumeDismissBtn: $("#resumeDismissBtn"),
+    subtitleCard: $("#subtitleCard"),
+    subtitleToggle: $("#subtitleToggle")
   };
 
   // آیکون‌های یکدست SVG برای دکمه‌های کنترل (به‌جای ایموجی)
@@ -567,6 +569,18 @@
     els.subBgOpacity.value = "0.55";
     els.subPosition.value = "bottom";
     els.subDelay.value = "0";
+
+    // کارت زیرنویس قابل جمع شدن است؛ در موبایل پیش‌فرض جمع‌شده و هنگام پیوستن به اتاق هم جمع می‌شود
+    function setSubtitleCollapsed(collapsed) {
+      if (!els.subtitleCard) return;
+      els.subtitleCard.classList.toggle("collapsed", collapsed);
+      if (els.subtitleToggle) els.subtitleToggle.textContent = collapsed ? "▼ باز کردن" : "▲ بستن";
+    }
+    if (els.subtitleToggle) els.subtitleToggle.addEventListener("click", function () {
+      setSubtitleCollapsed(!(els.subtitleCard && els.subtitleCard.classList.contains("collapsed")));
+    });
+    if (window.innerWidth <= 640) setSubtitleCollapsed(true);
+    window.collapseSubtitleCard = function () { setSubtitleCollapsed(true); };
 
     setStatus("آماده. یک آدرس ویدیو وارد کنید.");
   }

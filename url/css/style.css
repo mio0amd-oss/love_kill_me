@@ -127,6 +127,10 @@ select { min-width: 120px; }
 .rooms-card .rooms-body { display: block; }
 .rooms-card.collapsed .rooms-body { display: none; }
 .rooms-card.collapsed { padding-bottom: 10px; }
+/* زیرنویس — قابل جمع شدن مثل اتاق گفتگو */
+.subtitle-card .subtitle-body { display: block; }
+.subtitle-card.collapsed .subtitle-body { display: none; }
+.subtitle-card.collapsed { padding-bottom: 10px; }
 .chat-messages { overscroll-behavior: contain; }
 
 /* Link box — جدا و مشخص، بالای صفحه */

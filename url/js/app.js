@@ -248,6 +248,8 @@
 
   function togglePlay() {
     const v = els.video;
+    // بدون منبع بارگذاری‌شده play صدا نزن (ویدیوی خالی رویداد play می‌دهد و دکمه بزرگ گم می‌شود)
+    if (!v.currentSrc) return;
     if (v.paused) { v.play().catch(function () {}); els.playPauseBtn.textContent = "⏸"; }
     // اگر در حال پخش است ولی بی‌صداست، زدن روی ویدیو اول صدا را برمی‌گرداند، نه توقف
     else if (v.muted) {
@@ -256,6 +258,15 @@
       setStatus("در حال پخش");
     }
     else { v.pause(); els.playPauseBtn.textContent = "▶"; }
+  }
+  // دکمه بزرگ وسط و زدن روی ویدیو: اگر هنوز چیزی بارگذاری نشده ولی آدرس در باکس هست، همان را پخش کن
+  function handleBigPlay() {
+    const v = els.video;
+    if (!v.currentSrc) {
+      const url = els.urlInput.value.trim();
+      if (url) { playVideo(url); return; }
+    }
+    togglePlay();
   }
   function seek(delta) {
     const v = els.video;
@@ -305,7 +316,7 @@
     els.video.addEventListener("timeupdate", updateProgress);
     els.video.addEventListener("loadedmetadata", updateProgress);
     // زدن روی خود ویدیو = پخش/توقف (یک ژست واقعی کاربر که مرورگر قبول می‌کند)
-    els.video.addEventListener("click", togglePlay);
+    els.video.addEventListener("click", handleBigPlay);
     els.video.addEventListener("ended", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });
     els.video.addEventListener("play", function () { els.playPauseBtn.textContent = "⏸"; els.bigPlayBtn.classList.add("hidden"); });
     els.video.addEventListener("pause", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });
@@ -314,7 +325,7 @@
     els.urlInput.addEventListener("keydown", function (e) { if (e.key === "Enter") playVideo(els.urlInput.value.trim()); });
     els.playPauseBtn.addEventListener("click", togglePlay);
     // دکمه پخش بزرگ وسط ویدیو — هدف لمسی اصلی در موبایل
-    els.bigPlayBtn.addEventListener("click", togglePlay);
+    els.bigPlayBtn.addEventListener("click", handleBigPlay);
     els.seekBackBtn.addEventListener("click", function () { seek(-10); });
     els.seekFwdBtn.addEventListener("click", function () { seek(10); });
     els.muteBtn.addEventListener("click", toggleMute);

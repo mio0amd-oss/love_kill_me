@@ -426,6 +426,23 @@
     if (on) lockLandscape();
     else unlockOrientation();
   }
+  // خروج از تمام‌صفحه: اول جهت را به عمودی برمی‌گردانیم (تا وقتی هنوز تمام‌صفحه‌ایم قفل جهت مجاز است)،
+  // بعد خارج می‌شویم تا صفحه در حالت افقی گیر نکند
+  function exitFullscreen() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        const p = screen.orientation.lock("portrait");
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) {}
+    setTimeout(function () {
+      try {
+        if (document.exitFullscreen) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); }
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (e) {}
+      setTimeout(unlockOrientation, 600);
+    }, 300);
+  }
   function toggleFullscreen() {
     const el = els.playerWrap;
     const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
@@ -438,11 +455,7 @@
       } catch (e) { setStatus("تمام‌صفحه در دسترس نیست."); }
       lockLandscape();
     } else {
-      try {
-        if (document.exitFullscreen) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); }
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-      } catch (e) {}
-      unlockOrientation();
+      exitFullscreen();
     }
   }
 

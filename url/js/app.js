@@ -44,6 +44,8 @@
     resumeText: $("#resumeText"),
     resumeBtn: $("#resumeBtn"),
     resumeDismissBtn: $("#resumeDismissBtn"),
+    openVlcBtn: $("#openVlcBtn"),
+    openMxBtn: $("#openMxBtn"),
     subtitleCard: $("#subtitleCard"),
     subtitleToggle: $("#subtitleToggle")
   };
@@ -85,7 +87,15 @@
   function clearError() { els.errorBox.classList.remove("active"); els.errorBox.innerHTML = ""; }
   function setStatus(msg) { els.statusText.textContent = msg || ""; }
 
-  // «ادامه پخش» — جای فیلم را در حافظه گوشی نگه می‌دارد تا بعداً از همان‌جا ادامه بدهی
+  // باز کردن لینک در برنامه‌های پخش (VLC/MX Player) — آن‌ها صوت‌های فایل را می‌بینند و تعویض می‌کنند
+  function openInExternalApp(pkg, storeId) {
+    const url = els.urlInput.value.trim();
+    if (!Utils.isValidUrl(url)) { showError("اول آدرس ویدیو را وارد کنید."); return; }
+    const m = url.match(/^(https?):\/\/(.+)$/);
+    if (!m) { showError("آدرس نامعتبر است."); return; }
+    const fallback = "https://play.google.com/store/apps/details?id=" + storeId;
+    window.location.href = "intent://" + m[2] + "#Intent;scheme=" + m[1] + ";package=" + pkg + ";S.browser_fallback_url=" + fallback + ";end";
+  }
   const RESUME_KEY = "urlplayer:last";
   function readSavedPosition() {
     try {
@@ -492,6 +502,8 @@
     document.addEventListener("webkitfullscreenchange", syncFullscreenBtn);
 
     els.playBtn.addEventListener("click", function () { playVideo(els.urlInput.value.trim()); });
+    if (els.openVlcBtn) els.openVlcBtn.addEventListener("click", function () { openInExternalApp("org.videolan.vlc", "org.videolan.vlc"); });
+    if (els.openMxBtn) els.openMxBtn.addEventListener("click", function () { openInExternalApp("com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.ad"); });
     els.urlInput.addEventListener("keydown", function (e) { if (e.key === "Enter") playVideo(els.urlInput.value.trim()); });
     els.playPauseBtn.addEventListener("click", togglePlay);
     // دکمه پخش بزرگ وسط ویدیو — هدف لمسی اصلی در موبایل

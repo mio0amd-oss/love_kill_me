@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#050202" />
+  <title>پلیر یونیورسال URL — subkazani.ir/Url</title>
+  <meta name="description" content="پلیر یونیورسال URL برای پخش ویدیو از آدرس مستقیم، HLS و DASH با پشتیبانی از زیرنویس فارسی." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>پلیر یونیورسال URL</h1>
+      <p>پخش ویدیو از آدرس مستقیم، HLS (M3U8) و DASH (MPD) با پشتیبانی حرفه‌ای از زیرنویس فارسی</p>
+    </header>
+
+    <section class="card">
+      <div class="url-row">
+        <input type="url" id="urlInput" placeholder="آدرس ویدیو را اینجا وارد کنید (http/https, mp4, m3u8, mpd...)" autocomplete="off" />
+        <button class="btn primary" id="playBtn">▶ پخش</button>
+      </div>
+      <div class="hint">نمونه: https://example.com/video.mp4 یا https://example.com/playlist.m3u8</div>
+    </section>
+
+    <section class="player-wrap" id="playerWrap">
+      <video id="video" playsinline crossorigin="anonymous"></video>
+      <div class="subtitle-layer bottom" id="subtitleLayer">
+        <span class="subtitle-text hidden" id="subtitleText"></span>
+      </div>
+      <div class="overlay-status"><div class="spinner" id="spinner"></div></div>
+      <div class="controls" id="controls">
+        <div class="progress" id="progress">
+          <div class="buffered" id="bufferedBar"></div>
+          <div class="played" id="playedBar"></div>
+        </div>
+        <div class="controls-row">
+          <button class="icon" id="playPauseBtn" title="پخش/توقف">▶</button>
+          <button class="icon" id="seekBackBtn" title="۱۰ ثانیه عقب">⏪</button>
+          <button class="icon" id="seekFwdBtn" title="۱۰ ثانیه جلو">⏩</button>
+          <button class="icon" id="muteBtn" title="بی‌صدا">🔊</button>
+          <input type="range" id="volumeRange" min="0" max="1" step="0.01" value="1" />
+          <span class="time" id="timeDisplay">00:00 / 00:00</span>
+          <select id="speedSelect" title="سرعت">
+            <option value="0.5">0.5x</option>
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="1.75">1.75x</option>
+            <option value="2">2x</option>
+          </select>
+          <select id="qualitySelect" title="کیفیت"></select>
+          <select id="audioTrackSelect" title="صوت"></select>
+          <button class="icon" id="fullscreenBtn" title="تمام‌صفحه">⛶</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="error-box" id="errorBox"></div>
+    <div class="hint" id="statusText" style="text-align:center;margin-top:6px;"></div>
+
+    <section class="card">
+      <h3 style="margin-bottom:10px;">زیرنویس</h3>
+      <div class="row">
+        <input type="text" id="subtitleUrl" placeholder="آدرس فایل زیرنویس (srt/vtt/ass/ssa)" style="flex:1;min-width:200px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);direction:ltr;" />
+        <input type="file" id="subtitleFile" accept=".srt,.vtt,.ass,.ssa,.txt" />
+        <button class="btn small" id="addSubtitleBtn">افزودن زیرنویس</button>
+        <button class="btn small ghost" id="removeSubtitleBtn">حذف</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <label>انتخاب زیرنویس:</label>
+        <select id="subtitleSelect"></select>
+      </div>
+      <div class="sub-settings" style="margin-top:12px;">
+        <div class="field">
+          <label>اندازه فونت</label>
+          <input type="range" id="subFontSize" min="0.8" max="2.5" step="0.1" value="1.1" />
+        </div>
+        <div class="field">
+          <label>رنگ متن</label>
+          <input type="color" id="subColor" value="#ffffff" />
+        </div>
+        <div class="field">
+          <label>رنگ پس‌زمینه</label>
+          <input type="color" id="subBgColor" value="#000000" />
+        </div>
+        <div class="field">
+          <label>شفافیت پس‌زمینه</label>
+          <input type="range" id="subBgOpacity" min="0" max="1" step="0.05" value="0.55" />
+        </div>
+        <div class="field">
+          <label>موقعیت</label>
+          <select id="subPosition">
+            <option value="bottom">پایین</option>
+            <option value="top">بالا</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>تاخیر (ثانیه)</label>
+          <input type="number" id="subDelay" step="0.1" value="0" />
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-bottom:10px;">راهنمای کلیدهای میانبر</h3>
+      <div class="hint">
+        Space: پخش/توقف • ← : ۱۰ ثانیه عقب • → : ۱۰ ثانیه جلو • ↑ : افزایش صدا • ↓ : کاهش صدا • F : تمام‌صفحه • M : بی‌صدا
+      </div>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-bottom:10px;">اتاق‌های فیلم و گفتگوی زنده</h3>
+      <div class="settings-grid">
+        <div class="field">
+          <label>آدرس سرور گفتگو</label>
+          <input type="text" id="chatServerUrl" placeholder="http://localhost:3001" style="direction:ltr;text-align:left;" />
+        </div>
+        <div class="field">
+          <label>نام شما</label>
+          <input type="text" id="chatUserName" placeholder="نام نمایشی" />
+        </div>
+      </div>
+      <div class="hint" id="roomStatus" style="margin-top:8px;"></div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:14px;">
+        <div>
+          <h4 style="margin-bottom:8px;">ایجاد اتاق</h4>
+          <div class="settings-grid">
+            <div class="field">
+              <label>نام اتاق</label>
+              <input type="text" id="roomName" placeholder="نام اتاق" />
+            </div>
+            <div class="field">
+              <label>نوع اتاق</label>
+              <select id="roomType">
+                <option value="public">عمومی</option>
+                <option value="private">خصوصی</option>
+              </select>
+            </div>
+            <div class="field" id="roomPasswordWrap" style="display:none;">
+              <label>رمز عبور</label>
+              <input type="password" id="roomPassword" placeholder="رمز عبور اتاق" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn primary small" id="createRoomBtn">ایجاد اتاق</button>
+          </div>
+
+          <h4 style="margin:14px 0 8px;">پیوستن به اتاق</h4>
+          <div class="row">
+            <input type="text" id="joinRoomId" placeholder="شناسه اتاق" style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);direction:ltr;" />
+            <input type="password" id="joinRoomPassword" placeholder="رمز (در صورت خصوصی)" style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);" />
+            <button class="btn small" id="joinRoomBtn">پیوستن</button>
+          </div>
+
+          <h4 style="margin:14px 0 8px;">اتاق‌های عمومی فعال</h4>
+          <button class="btn small ghost" id="refreshRoomsBtn" style="margin-bottom:8px;">به‌روزرسانی</button>
+          <div id="publicRooms"></div>
+        </div>
+
+        <div id="currentRoomPanel" style="display:none;">
+          <h4 style="margin-bottom:8px;">اتاق فعلی</h4>
+          <div class="room-info">
+            <div><strong>نام:</strong> <span id="currentRoomName"></span></div>
+            <div><strong>نوع:</strong> <span id="currentRoomType"></span></div>
+            <div><strong>میزبان:</strong> <span id="currentRoomHost"></span></div>
+            <div><strong>اعضا:</strong> <span id="currentRoomCount"></span></div>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <input type="text" id="inviteLink" readonly style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);direction:ltr;" />
+            <button class="btn small" id="copyInviteBtn">کپی لینک</button>
+            <button class="btn small ghost" id="leaveRoomBtn">خروج</button>
+          </div>
+          <div id="hostControls" style="margin-top:8px;display:none;" class="hint">شما میزبان هستید: می‌توانید پیام‌ها را حذف و کاربران را مدیریت کنید.</div>
+
+          <h4 style="margin:14px 0 8px;">اعضا</h4>
+          <div id="membersList" class="members-list"></div>
+
+          <h4 style="margin:14px 0 8px;">گفتگو</h4>
+          <div id="chatMessages" class="chat-messages"></div>
+          <div class="row" style="margin-top:8px;">
+            <input type="text" id="chatInput" placeholder="پیام خود را بنویسید..." style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);" />
+            <button class="btn small primary" id="sendChatBtn">ارسال</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      این ماژول مستقل است و فایل‌های وبسایت موجود را تغییر نمی‌دهد. برای اتصال به /Url راهنمای integration را ببینید.
+    </div>
+  </div>
+
+  <script src="libraries/socket.io.min.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/subtitles.js"></script>
+  <script src="js/streaming.js"></script>
+  <script src="js/controls.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/rooms.js"></script>
+</body>
+</html>

@@ -37,11 +37,12 @@
   .big-play { width: 84px; height: 84px; font-size: 2.1rem; }
   /* زیرنویس بالاتر از کنترل‌های لمسی بزرگ */
   .subtitle-layer.bottom { bottom: 112px; }
-  /* کنترل‌ها: ردیف اصلی سر جاش، ردیف دوم جمع‌وجور؛ کیفیت و صوت اضافه در موبایل پنهان */
+  /* کنترل‌ها: ردیف اصلی سر جاش، ردیف دوم جمع‌وجور؛ کیفیت در موبایل پنهان، صوت فقط وقتی چند صوت هست */
   .controls-row.main { justify-content: space-between; }
   .controls-row.sub { gap: 6px; }
-  .controls-row.sub #qualitySelect,
-  .controls-row.sub #audioTrackSelect { display: none; }
+  .controls-row.sub #qualitySelect { display: none; }
+  .controls-row.sub.multi-audio input[type="range"] { display: none; }
+  .controls-row.sub.multi-audio #audioTrackSelect { max-width: 130px; }
   .controls-row.sub select { font-size: .8rem; }
   .time { min-width: 90px; font-size: .8rem; }
   .chat-messages { height: 200px; }
@@ -50,6 +51,7 @@
   .rooms-card input[type="password"] { min-height: 48px; }
   .rooms-card .row .btn { min-height: 48px; }
   .card { margin-left: 10px; margin-right: 10px; }
+  .resume-bar { margin-left: 10px; margin-right: 10px; }
   .error-box { margin-left: 10px; margin-right: 10px; }
   .footer-note { padding: 0 12px; }
 }

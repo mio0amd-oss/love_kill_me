@@ -39,14 +39,41 @@
     subtitleLayer: $("#subtitleLayer"),
     subtitleText: $("#subtitleText"),
     errorBox: $("#errorBox"),
-    statusText: $("#statusText")
+    statusText: $("#statusText"),
+    resumeBar: $("#resumeBar"),
+    resumeText: $("#resumeText"),
+    resumeBtn: $("#resumeBtn"),
+    resumeDismissBtn: $("#resumeDismissBtn")
   };
+
+  // آیکون‌های یکدست SVG برای دکمه‌های کنترل (به‌جای ایموجی)
+  const ICONS = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    unmute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    fs: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
+    fsExit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>'
+  };
+
+  // نام نمایشی زبان صوت (fa → فارسی، en → English، ja → 日本語 و...)
+  function langName(code) {
+    if (!code) return "";
+    const c = String(code).toLowerCase().split("-")[0].split("_")[0];
+    const map = { fa: "فارسی", per: "فارسی", fas: "فارسی", en: "English", eng: "English", ja: "日本語", jpn: "日本語", ar: "العربية", ara: "العربية", fr: "Français", fre: "Français", fra: "Français", de: "Deutsch", ger: "Deutsch", deu: "Deutsch", es: "Español", spa: "Español", it: "Italiano", ita: "Italiano", ru: "Русский", rus: "Русский", zh: "中文", chi: "中文", zho: "中文", ko: "한국어", kor: "한국어", hi: "हिन्दी", hin: "हिन्दी", tr: "Türkçe", tur: "Türkçe", pt: "Português", por: "Português", nl: "Nederlands", nld: "Nederlands", pl: "Polski", pol: "Polski", sv: "Svenska", swe: "Svenska", uk: "Українська", ukr: "Українська" };
+    return map[c] || "";
+  }
 
   const state = {
     controller: null,
     subtitles: null,
     subtitleTracks: [],
-    activeSubtitleId: null
+    activeSubtitleId: null,
+    currentUrl: "",
+    resumeAt: 0,
+    lastSavedAt: 0,
+    // صوت‌های داخلی فایل (فقط بعضی مرورگرها آن را پر می‌کنند؛ کروم برای فایل مستقیم معمولاً خالی است)
+    nativeAudio: null
   };
 
   function showError(msg, actionHtml) {
@@ -55,6 +82,42 @@
   }
   function clearError() { els.errorBox.classList.remove("active"); els.errorBox.innerHTML = ""; }
   function setStatus(msg) { els.statusText.textContent = msg || ""; }
+
+  // «ادامه پخش» — جای فیلم را در حافظه گوشی نگه می‌دارد تا بعداً از همان‌جا ادامه بدهی
+  const RESUME_KEY = "urlplayer:last";
+  function readSavedPosition() {
+    try {
+      const raw = localStorage.getItem(RESUME_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function savePosition() {
+    try {
+      const v = els.video;
+      if (!state.currentUrl || !isFinite(v.duration) || v.duration <= 0) return;
+      // اول فیلم یا نزدیک پایان: جای ذخیره‌شده قبلی را پاک کن
+      if (v.currentTime < 5 || v.currentTime >= v.duration - 5) { clearSavedPosition(); return; }
+      localStorage.setItem(RESUME_KEY, JSON.stringify({ url: state.currentUrl, t: v.currentTime, d: v.duration, at: Date.now() }));
+    } catch (e) {}
+  }
+  function clearSavedPosition() {
+    try {
+      const saved = readSavedPosition();
+      if (saved && saved.url === state.currentUrl) localStorage.removeItem(RESUME_KEY);
+    } catch (e) {}
+  }
+  function maybeShowResume(url) {
+    try { els.resumeBar.classList.add("hidden"); } catch (e) {}
+    const saved = readSavedPosition();
+    if (!saved || saved.url !== url) return;
+    if (!isFinite(saved.t) || saved.t < 10) return;
+    if (!isFinite(saved.d) || saved.t >= saved.d - 10) return;
+    // اگر همین‌جا هستیم، نوار ادامه را نشان نده
+    if (isFinite(els.video.currentTime) && Math.abs(saved.t - els.video.currentTime) < 5) return;
+    state.resumeAt = saved.t;
+    els.resumeText.textContent = "آخرین بار تا " + Utils.formatTime(saved.t) + " دیده بودی — ادامه بدهم؟";
+    els.resumeBar.classList.remove("hidden");
+  }
 
   function destroyCurrent() {
     if (state.controller && typeof state.controller.destroy === "function") {
@@ -169,9 +232,14 @@
       return;
     }
     destroyCurrent();
+    state.currentUrl = url;
+    state.nativeAudio = null;
+    els.audioTrack.innerHTML = "";
+    els.audioTrack.parentElement.classList.remove("multi-audio");
+    try { els.resumeBar.classList.add("hidden"); } catch (e) {}
     els.spinner.classList.add("active");
     setStatus("در حال آماده‌سازی پخش...");
-    els.playPauseBtn.textContent = "⏸";
+    els.playPauseBtn.innerHTML = ICONS.pause;
 
     try {
       const controller = await Streaming.play(els.video, url, {
@@ -183,11 +251,16 @@
           if (list && list.length) els.quality.value = list[0].index;
         },
         onAudioTracks: function (list) {
+          els.audioTrack.innerHTML = "";
+          els.audioTrack.parentElement.classList.remove("multi-audio");
+          state.nativeAudio = null;
           if (list && list.length > 1) {
-            populateSelect(els.audioTrack, list, "صوت");
-            els.audioTrack.parentElement.style.display = "";
+            const mapped = list.map(function (t) {
+              return { index: t.index, label: langName(t.lang) || t.label || ("صوت " + (t.index + 1)), lang: t.lang };
+            });
+            populateSelect(els.audioTrack, mapped, "صوت");
+            els.audioTrack.parentElement.classList.add("multi-audio");
           } else {
-            els.audioTrack.innerHTML = "";
             const o = document.createElement("option");
             o.value = "";
             o.textContent = "پیش‌فرض";
@@ -210,16 +283,18 @@
       els.video.play().then(function () {
         els.spinner.classList.remove("active");
         setStatus("در حال پخش");
+        maybeShowResume(url);
       }).catch(function (err) {
         els.spinner.classList.remove("active");
         // پخش شروع نشد: دکمه‌ها را به حالت توقف برگردان تا دکمه بزرگ وسط دیده شود
-        els.playPauseBtn.textContent = "▶";
+        els.playPauseBtn.innerHTML = ICONS.play;
         els.bigPlayBtn.classList.remove("hidden");
         if (err && err.name === "NotAllowedError") {
           els.video.muted = true;
-          els.muteBtn.textContent = "🔇";
+          els.muteBtn.innerHTML = ICONS.unmute;
           els.video.play().then(function () {
             setStatus("در حال پخش (بی‌صدا) — برای صدا روی ویدیو بزنید");
+            maybeShowResume(url);
           }).catch(function () {
             showError("مرورگر اجازه پخش نداد. روی ویدیو بزنید تا پخش شود.");
             setStatus("");
@@ -251,20 +326,23 @@
     } catch (e) {}
     els.time.textContent = Utils.formatTime(v.currentTime) + " / " + Utils.formatTime(v.duration);
     if (state.subtitles) state.subtitles.update(v.currentTime);
+    // جای فیلم را هر چند ثانیه ذخیره کن تا «ادامه پخش» کار کند
+    const now = Date.now();
+    if (now - state.lastSavedAt > 5000) { state.lastSavedAt = now; savePosition(); }
   }
 
   function togglePlay() {
     const v = els.video;
     // بدون منبع بارگذاری‌شده play صدا نزن (ویدیوی خالی رویداد play می‌دهد و دکمه بزرگ گم می‌شود)
     if (!v.currentSrc) return;
-    if (v.paused) { v.play().catch(function () {}); els.playPauseBtn.textContent = "⏸"; }
+    if (v.paused) { v.play().catch(function () {}); els.playPauseBtn.innerHTML = ICONS.pause; }
     // اگر در حال پخش است ولی بی‌صداست، زدن روی ویدیو اول صدا را برمی‌گرداند، نه توقف
     else if (v.muted) {
       v.muted = false;
-      els.muteBtn.textContent = "🔊";
+      els.muteBtn.innerHTML = ICONS.mute;
       setStatus("در حال پخش");
     }
-    else { v.pause(); els.playPauseBtn.textContent = "▶"; }
+    else { v.pause(); els.playPauseBtn.innerHTML = ICONS.play; }
   }
   // دکمه بزرگ وسط و زدن روی ویدیو: اگر هنوز چیزی بارگذاری نشده ولی آدرس در باکس هست، همان را پخش کن
   function handleBigPlay() {
@@ -282,6 +360,26 @@
     if (controlsHiddenAtDown) return;
     handleBigPlay();
   }
+  // دابل‌تپ روی نیمه چپ/راست ویدیو: ۱۰ ثانیه عقب/جلو (مثل یوتیوب در موبایل)
+  // تک‌تپ کمی (۲۸۰ میلی‌ثانیه) صبر می‌کند تا معلوم شود دابل‌تپ است یا نه
+  let lastTap = { t: 0, side: 0 };
+  let tapTimer = null;
+  function onVideoTap(e) {
+    const now = Date.now();
+    const rect = els.video.getBoundingClientRect();
+    const x = (e.clientX != null ? e.clientX : rect.left + rect.width / 2);
+    const side = x < rect.left + rect.width * 0.35 ? -1 : (x > rect.left + rect.width * 0.65 ? 1 : 0);
+    if (now - lastTap.t < 300 && side !== 0 && side === lastTap.side) {
+      clearTimeout(tapTimer); tapTimer = null;
+      lastTap.t = 0;
+      seek(side * 10);
+      els.controls.classList.remove("hidden");
+      return;
+    }
+    lastTap = { t: now, side: side };
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(function () { handleVideoTap(); }, 280);
+  }
   function seek(delta) {
     const v = els.video;
     if (isFinite(v.duration)) {
@@ -296,15 +394,43 @@
   function toggleMute() {
     const v = els.video;
     v.muted = !v.muted;
-    els.muteBtn.textContent = v.muted ? "🔇" : "🔊";
+    els.muteBtn.innerHTML = v.muted ? ICONS.unmute : ICONS.mute;
+  }
+  // تمام‌صفحه درست در موبایل: روی گوشی به حالت افقی می‌چرخد تا ویدیو بزرگ دیده شود
+  function lockLandscape() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        const p = screen.orientation.lock("landscape");
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) {}
+  }
+  function unlockOrientation() {
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+  }
+  function syncFullscreenBtn() {
+    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    els.fullscreenBtn.innerHTML = on ? ICONS.fsExit : ICONS.fs;
+    if (on) lockLandscape();
+    else unlockOrientation();
   }
   function toggleFullscreen() {
     const el = els.playerWrap;
-    if (!document.fullscreenElement) {
-      if (el.requestFullscreen) el.requestFullscreen();
-      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!on) {
+      try {
+        let req = null;
+        if (el.requestFullscreen) req = el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) req = el.webkitRequestFullscreen();
+        if (req && req.catch) req.catch(function () { setStatus("تمام‌صفحه در دسترس نیست."); });
+      } catch (e) { setStatus("تمام‌صفحه در دسترس نیست."); }
+      lockLandscape();
     } else {
-      if (document.exitFullscreen) document.exitFullscreen();
+      try {
+        if (document.exitFullscreen) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(function () {}); }
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (e) {}
+      unlockOrientation();
     }
   }
 
@@ -336,14 +462,32 @@
     // events
     els.video.addEventListener("timeupdate", updateProgress);
     els.video.addEventListener("loadedmetadata", updateProgress);
-    // زدن روی خود ویدیو = نمایش کنترل‌ها (اگر پنهان بودند) یا پخش/توقف
+    // اگر مرورگر صوت‌های داخلی فایل را نشان داد (مثل سافاری)، انتخاب صوت را فعال کن
+    els.video.addEventListener("loadedmetadata", function () {
+      try {
+        const at = els.video.audioTracks;
+        if (at && at.length > 1) {
+          state.nativeAudio = at;
+          const list = [];
+          for (let i = 0; i < at.length; i++) {
+            list.push({ index: i, label: langName(at[i].language) || at[i].label || ("صوت " + (i + 1)), lang: at[i].language });
+          }
+          populateSelect(els.audioTrack, list, "صوت");
+          els.audioTrack.parentElement.classList.add("multi-audio");
+          for (let i = 0; i < at.length; i++) { if (at[i].enabled) els.audioTrack.value = String(i); }
+        }
+      } catch (e) {}
+    });
+    // زدن روی خود ویدیو = نمایش کنترل‌ها (اگر پنهان بودند) یا پخش/توقف؛ دابل‌تپ کنارها = ۱۰ ثانیه عقب/جلو
     els.video.addEventListener("pointerdown", function () {
       controlsHiddenAtDown = els.controls.classList.contains("hidden");
     });
-    els.video.addEventListener("click", handleVideoTap);
-    els.video.addEventListener("ended", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); setStatus("پایان"); });
-    els.video.addEventListener("play", function () { els.playPauseBtn.textContent = "⏸"; els.bigPlayBtn.classList.add("hidden"); });
-    els.video.addEventListener("pause", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });
+    els.video.addEventListener("click", onVideoTap);
+    els.video.addEventListener("ended", function () { els.playPauseBtn.innerHTML = ICONS.play; els.bigPlayBtn.classList.remove("hidden"); setStatus("پایان"); clearSavedPosition(); });
+    els.video.addEventListener("play", function () { els.playPauseBtn.innerHTML = ICONS.pause; els.bigPlayBtn.classList.add("hidden"); });
+    els.video.addEventListener("pause", function () { els.playPauseBtn.innerHTML = ICONS.play; els.bigPlayBtn.classList.remove("hidden"); savePosition(); });
+    document.addEventListener("fullscreenchange", syncFullscreenBtn);
+    document.addEventListener("webkitfullscreenchange", syncFullscreenBtn);
 
     els.playBtn.addEventListener("click", function () { playVideo(els.urlInput.value.trim()); });
     els.urlInput.addEventListener("keydown", function (e) { if (e.key === "Enter") playVideo(els.urlInput.value.trim()); });
@@ -355,12 +499,31 @@
     els.muteBtn.addEventListener("click", toggleMute);
     els.volume.addEventListener("input", function () { els.video.volume = parseFloat(els.volume.value); });
     els.fullscreenBtn.addEventListener("click", toggleFullscreen);
+    if (els.resumeBtn) els.resumeBtn.addEventListener("click", function () {
+      els.resumeBar.classList.add("hidden");
+      if (state.resumeAt > 0 && isFinite(els.video.duration)) {
+        els.video.currentTime = Math.min(state.resumeAt, els.video.duration - 1);
+        if (els.video.paused) els.video.play().catch(function () {});
+      }
+    });
+    if (els.resumeDismissBtn) els.resumeDismissBtn.addEventListener("click", function () {
+      els.resumeBar.classList.add("hidden");
+      clearSavedPosition();
+    });
     els.speed.addEventListener("change", function () { els.video.playbackRate = parseFloat(els.speed.value); });
     els.quality.addEventListener("change", function () {
       if (state.controller) state.controller.setQuality(els.quality.value);
     });
     els.audioTrack.addEventListener("change", function () {
-      if (state.controller) state.controller.setAudio(els.audioTrack.value);
+      const idx = els.audioTrack.value;
+      if (idx === "" || idx == null) return;
+      if (state.controller && state.controller.engine !== "native") {
+        state.controller.setAudio(idx);
+      } else if (state.nativeAudio) {
+        for (let i = 0; i < state.nativeAudio.length; i++) {
+          try { state.nativeAudio[i].enabled = (i === parseInt(idx, 10)); } catch (e) {}
+        }
+      }
     });
 
     els.addSubtitleBtn.addEventListener("click", function () {

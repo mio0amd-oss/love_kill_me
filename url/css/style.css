@@ -159,6 +159,22 @@ select { min-width: 120px; }
 .player-wrap.fullscreen {
   position: fixed; inset: 0; z-index: 9999; border-radius: 0; aspect-ratio: auto;
 }
+/* تمام‌صفحه واقعی مرورگر: ویدیو تمام صفحه را می‌گیرد و کنترل‌ها سر جایشان می‌مانند */
+.player-wrap:fullscreen, .player-wrap:-webkit-full-screen {
+  border-radius: 0; width: 100%; height: 100%; aspect-ratio: auto; background: #000;
+}
+.player-wrap:fullscreen #video, .player-wrap:-webkit-full-screen #video {
+  width: 100%; height: 100%; object-fit: contain;
+}
+.player-wrap:fullscreen .controls, .player-wrap:-webkit-full-screen .controls {
+  padding: 10px 14px max(14px, env(safe-area-inset-bottom, 0px));
+}
+.player-wrap:fullscreen .controls button.icon, .player-wrap:-webkit-full-screen .controls button.icon {
+  width: 48px; height: 48px;
+}
+.player-wrap:fullscreen .subtitle-layer.bottom, .player-wrap:-webkit-full-screen .subtitle-layer.bottom {
+  bottom: 120px;
+}
 #video {
   width: 100%;
   height: 100%;
@@ -242,7 +258,10 @@ select { min-width: 120px; }
 /* ردیف دوم کنترل‌ها: صدا، سرعت، کیفیت */
 .controls-row.sub { gap: 6px; flex-wrap: nowrap; }
 .controls-row.sub select { padding: 4px 6px; font-size: .85rem; min-width: 0; }
-.controls-row.sub input[type="range"] { flex: 1; min-width: 60px; }
+.controls-row.sub input[type="range"] { flex: 1; min-width: 60px; max-width: 180px; }
+/* انتخاب صوت: فقط وقتی فیلم چند صوت دارد دیده می‌شود (تک‌صوت بی‌فایده است) */
+.controls-row.sub #audioTrackSelect { display: none; }
+.controls-row.sub.multi-audio #audioTrackSelect { display: inline-block; }
 
 /* بهینه‌سازی لمس برای کروم اندروید: بدون تاخیر لمس و هایلایت، بدون انتخاب متن روی پلیر */
 button, .btn, .controls button.icon, .big-play {
@@ -267,6 +286,24 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
   justify-content: center;
 }
 .controls button.icon:hover { background: rgba(200,30,30,.35); }
+/* آیکون‌های SVG یکدست برای دکمه‌ها (به‌جای ایموجی که در هر گوشی یک شکل است) */
+.controls button.icon svg { width: 22px; height: 22px; fill: currentColor; display: block; }
+.seek-ico { position: relative; display: inline-flex; width: 22px; height: 22px; }
+.seek-ico svg { width: 100%; height: 100%; }
+.seek-num {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 8px; font-weight: 700; line-height: 1; padding-top: 1px;
+  color: var(--text);
+}
+/* نوار «ادامه پخش» — جایی که فیلم مانده بود */
+.resume-bar {
+  display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap;
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(200,30,30,.15); border: 1px solid rgba(255,77,77,.4);
+  font-size: .9rem;
+}
+.resume-bar.hidden { display: none; }
 .progress {
   width: 100%;
   height: 6px;

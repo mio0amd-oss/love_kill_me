@@ -198,6 +198,8 @@
         }
       });
       state.controller = controller;
+      // پخش را واقعاً شروع کن (برای native و DASH قبلاً play صدا زده نمی‌شد)
+      els.video.play().catch(function () {});
       els.spinner.classList.remove("active");
       setStatus("در حال پخش");
     } catch (e) {

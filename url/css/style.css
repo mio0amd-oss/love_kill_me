@@ -229,6 +229,24 @@ select { min-width: 120px; }
   gap: 8px;
   flex-wrap: wrap;
 }
+/* ردیف اصلی کنترل‌ها: پخش، عقب/جلو، زمان، تمام‌صفحه */
+.controls-row.main { flex-wrap: nowrap; }
+.controls-row.main .time { flex: 1; }
+/* ردیف دوم کنترل‌ها: صدا، سرعت، کیفیت */
+.controls-row.sub { gap: 6px; flex-wrap: nowrap; }
+.controls-row.sub select { padding: 4px 6px; font-size: .85rem; min-width: 0; }
+.controls-row.sub input[type="range"] { flex: 1; min-width: 60px; }
+
+/* بهینه‌سازی لمس برای کروم اندروید: بدون تاخیر لمس و هایلایت، بدون انتخاب متن روی پلیر */
+button, .btn, .controls button.icon, .big-play {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.progress { touch-action: none; }
+.player-wrap, .controls { -webkit-user-select: none; user-select: none; }
+.player-wrap { overscroll-behavior: none; }
+/* جلوگیری از زوم خودکار کروم اندروید هنگام فوکوس اینپوت */
+input[type="text"], input[type="url"], input[type="password"], input[type="number"] { font-size: 16px; }
 .controls button.icon {
   width: 38px; height: 38px;
   border-radius: 50%;

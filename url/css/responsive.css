@@ -13,15 +13,20 @@
 
 /* گوشی — پلیر مستطیلی درست، لبه‌به‌لبه و تمام‌عرض */
 @media (max-width: 640px) {
-  .app { padding: 10px 0 30px; }
+  .app { padding: 10px 0 calc(30px + env(safe-area-inset-bottom, 0px)); }
   .header { padding: 0 12px; }
   .header h1 { font-size: 1.4rem; }
+  /* باکس لینک: کشیده و باریک — یک ردیف افقی، نه مربعی */
   .link-box {
     margin: 0 10px 14px;
     border-radius: 14px;
+    padding: 10px 12px;
   }
-  .url-row { flex-direction: column; }
-  .url-row .btn { width: 100%; }
+  .link-box-title { font-size: .95rem; margin-bottom: 8px; }
+  .url-row { flex-direction: row; gap: 8px; }
+  .url-row input[type="text"],
+  .url-row input[type="url"] { flex: 1 1 auto; min-height: 50px; }
+  .url-row .btn { width: auto; flex: 0 0 auto; padding: 0 18px; min-height: 50px; }
   /* پلیر: مستطیل ۱۶:۹ درست، بدون حاشیه کناری، لبه‌به‌لبه */
   .player-wrap {
     border-radius: 0;
@@ -32,7 +37,12 @@
   .big-play { width: 84px; height: 84px; font-size: 2.1rem; }
   /* زیرنویس بالاتر از کنترل‌های لمسی بزرگ */
   .subtitle-layer.bottom { bottom: 112px; }
-  .controls-row { justify-content: space-between; }
+  /* کنترل‌ها: ردیف اصلی سر جاش، ردیف دوم جمع‌وجور؛ کیفیت و صوت اضافه در موبایل پنهان */
+  .controls-row.main { justify-content: space-between; }
+  .controls-row.sub { gap: 6px; }
+  .controls-row.sub #qualitySelect,
+  .controls-row.sub #audioTrackSelect { display: none; }
+  .controls-row.sub select { font-size: .8rem; }
   .time { min-width: 90px; font-size: .8rem; }
   .chat-messages { height: 200px; }
   .card { margin-left: 10px; margin-right: 10px; }

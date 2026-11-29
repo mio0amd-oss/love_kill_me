@@ -8,6 +8,7 @@
     playBtn: $("#playBtn"),
     playerWrap: $("#playerWrap"),
     video: $("#video"),
+    bigPlayBtn: $("#bigPlayBtn"),
     spinner: $("#spinner"),
     controls: $("#controls"),
     progress: $("#progress"),
@@ -296,13 +297,15 @@
     els.video.addEventListener("loadedmetadata", updateProgress);
     // زدن روی خود ویدیو = پخش/توقف (یک ژست واقعی کاربر که مرورگر قبول می‌کند)
     els.video.addEventListener("click", togglePlay);
-    els.video.addEventListener("ended", function () { els.playPauseBtn.textContent = "▶"; });
-    els.video.addEventListener("play", function () { els.playPauseBtn.textContent = "⏸"; });
-    els.video.addEventListener("pause", function () { els.playPauseBtn.textContent = "▶"; });
+    els.video.addEventListener("ended", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });
+    els.video.addEventListener("play", function () { els.playPauseBtn.textContent = "⏸"; els.bigPlayBtn.classList.add("hidden"); });
+    els.video.addEventListener("pause", function () { els.playPauseBtn.textContent = "▶"; els.bigPlayBtn.classList.remove("hidden"); });
 
     els.playBtn.addEventListener("click", function () { playVideo(els.urlInput.value.trim()); });
     els.urlInput.addEventListener("keydown", function (e) { if (e.key === "Enter") playVideo(els.urlInput.value.trim()); });
     els.playPauseBtn.addEventListener("click", togglePlay);
+    // دکمه پخش بزرگ وسط ویدیو — هدف لمسی اصلی در موبایل
+    els.bigPlayBtn.addEventListener("click", togglePlay);
     els.seekBackBtn.addEventListener("click", function () { seek(-10); });
     els.seekFwdBtn.addEventListener("click", function () { seek(10); });
     els.muteBtn.addEventListener("click", toggleMute);

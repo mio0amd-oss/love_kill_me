@@ -123,6 +123,23 @@ select, input[type="number"], input[type="color"], input[type="range"] {
 input[type="range"] { padding: 0; }
 select { min-width: 120px; }
 
+/* Link box — جدا و مشخص، بالای صفحه */
+.link-box {
+  border: 1px solid rgba(255, 77, 77, .45);
+  background: linear-gradient(180deg, rgba(60, 8, 8, .55), rgba(18, 4, 4, .82));
+}
+.link-box-title {
+  font-size: 1.05rem;
+  margin-bottom: 10px;
+  color: var(--text);
+}
+.link-box .url-row input[type="text"],
+.link-box .url-row input[type="url"] {
+  min-height: 52px;
+  font-size: 16px;
+}
+.link-box .btn.primary { min-height: 52px; font-size: 1.05rem; }
+
 /* Player */
 .player-wrap {
   position: relative;
@@ -142,6 +159,29 @@ select { min-width: 120px; }
   display: block;
   background: #000;
 }
+/* دکمه پخش بزرگ وسط ویدیو — هدف لمسی بزرگ برای موبایل */
+.big-play {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 76px; height: 76px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.85);
+  background: rgba(200, 30, 30, .85);
+  color: #fff;
+  font-size: 1.9rem;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 6px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.6);
+  -webkit-tap-highlight-color: transparent;
+}
+.big-play:active { transform: translate(-50%, -50%) scale(.94); }
+.big-play.hidden { display: none; }
 .subtitle-layer {
   position: absolute;
   left: 0; right: 0;

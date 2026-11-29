@@ -1,17 +1,48 @@
-/* Responsive refinements */
+/* Responsive refinements — موبایل اول، گوشی مهم‌تر از دسکتاپ */
+
+/* تبلت و پایین‌تر */
 @media (max-width: 768px) {
   .app { padding: 12px 10px 30px; }
+  .link-box { padding: 14px 12px; }
   .player-wrap { border-radius: 8px; }
   .subtitle-text { font-size: 1rem; padding: 5px 10px; }
   .controls { padding: 8px 8px 10px; }
-  .controls button.icon { width: 34px; height: 34px; font-size: .95rem; }
+  .controls button.icon { width: 44px; height: 44px; font-size: 1.1rem; }
+  .time { min-width: 96px; }
+}
+
+/* گوشی — پلیر مستطیلی درست، لبه‌به‌لبه و تمام‌عرض */
+@media (max-width: 640px) {
+  .app { padding: 10px 0 30px; }
+  .header { padding: 0 12px; }
+  .header h1 { font-size: 1.4rem; }
+  .link-box {
+    margin: 0 10px 14px;
+    border-radius: 14px;
+  }
+  .url-row { flex-direction: column; }
+  .url-row .btn { width: 100%; }
+  /* پلیر: مستطیل ۱۶:۹ درست، بدون حاشیه کناری، لبه‌به‌لبه */
+  .player-wrap {
+    border-radius: 0;
+    margin-bottom: 14px;
+    box-shadow: none;
+  }
+  .player-wrap.fullscreen { border-radius: 0; }
+  .big-play { width: 84px; height: 84px; font-size: 2.1rem; }
+  .controls-row { justify-content: space-between; }
+  .time { min-width: 90px; font-size: .8rem; }
+  .chat-messages { height: 200px; }
+  .card { margin-left: 10px; margin-right: 10px; }
+  .error-box { margin-left: 10px; margin-right: 10px; }
+  .footer-note { padding: 0 12px; }
 }
 
 @media (max-width: 480px) {
-  .header h1 { font-size: 1.4rem; }
   .subtitle-text { font-size: .9rem; line-height: 1.5; }
   .time { min-width: 80px; }
   .settings-grid, .sub-settings { grid-template-columns: 1fr; }
+  .big-play { width: 72px; height: 72px; font-size: 1.8rem; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -20,7 +51,8 @@
 
 /* Touch-friendly larger hit areas */
 @media (pointer: coarse) {
-  .progress { height: 10px; }
-  .btn { min-height: 42px; }
+  .progress { height: 12px; }
+  .btn { min-height: 48px; }
   input[type="range"] { height: 24px; }
+  .controls button.icon { min-width: 44px; min-height: 44px; }
 }

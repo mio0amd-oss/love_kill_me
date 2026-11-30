@@ -219,6 +219,10 @@ select { min-width: 120px; }
 }
 .subtitle-layer.bottom { bottom: 64px; }
 .subtitle-layer.top { top: 16px; }
+/* جای دستی (با کشیدن انتخاب شده): لایه به اندازه متن می‌شود و مرکزش روی نقطه انتخابی می‌نشیند */
+.subtitle-layer.custom-pos { left: auto; right: auto; width: max-content; max-width: 92%; transform: translate(-50%, -50%); transition: none; padding: 0; }
+.subtitle-layer.custom-pos .subtitle-text { max-width: 100%; }
+.subtitle-layer.dragging { transition: none; }
 .subtitle-text {
   display: inline-block;
   max-width: 92%;
@@ -234,7 +238,16 @@ select { min-width: 120px; }
   white-space: pre-wrap;
   word-wrap: break-word;
   font-family: 'Vazirmatn', 'Noto Naskh Arabic', Tahoma, Arial, sans-serif;
+  /* قابل گرفتن و کشیدن با انگشت/ماوس؛ بقیه لایه شفاف است تا روی ویدیو کلیک شود */
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
+.subtitle-text.drag-hint { outline: 2px dashed rgba(255,255,255,.75); outline-offset: 5px; }
+.subtitle-layer.dragging .subtitle-text { cursor: grabbing; }
 .subtitle-text.hidden { display: none; }
 
 /* دکمه CC در ردیف کنترل‌ها */

@@ -37,6 +37,7 @@
     subBgColor: $("#subBgColor"),
     subBgOpacity: $("#subBgOpacity"),
     subPosition: $("#subPosition"),
+    subPosResetBtn: $("#subPosResetBtn"),
     subDelay: $("#subDelay"),
     subtitleLayer: $("#subtitleLayer"),
     subtitleText: $("#subtitleText"),
@@ -639,6 +640,12 @@
       el.addEventListener("change", applySubtitleSettings);
     });
     applySubtitleSettings();
+
+    // برگرداندن جای دستی زیرنویس به حالت پیش‌فرض
+    if (els.subPosResetBtn) els.subPosResetBtn.addEventListener("click", function () {
+      state.subtitles.resetPosition();
+      setStatus("جای زیرنویس به حالت پیش‌فرض برگشت.");
+    });
 
     // init settings defaults
     els.subFontSize.value = "1.5";

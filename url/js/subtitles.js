@@ -190,7 +190,16 @@
       bg: "rgba(0,0,0,0.55)",
       position: "bottom"
     };
+    // جای دلخواه زیرنویس (درصد نسبت به قاب پلیر) که کاربر با کشیدن انتخاب کرده؛
+    // در localStorage می‌ماند تا بعد از رفرش هم سر جایش بماند.
+    this.posKey = "urlplayer:subPos";
+    this.customPos = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.posKey) || "null");
+      if (saved && typeof saved.x === "number" && typeof saved.y === "number") this.customPos = saved;
+    } catch (e) {}
     this.applySettings();
+    this._bindDrag();
   }
 
   SubtitleManager.prototype.addTrack = function (track) {
@@ -224,7 +233,11 @@
     if (s.fontSize != null) this.settings.fontSize = s.fontSize;
     if (s.color != null) this.settings.color = s.color;
     if (s.bg != null) this.settings.bg = s.bg;
-    if (s.position != null) this.settings.position = s.position;
+    if (s.position != null) {
+      // عوض کردن «موقعیت» (بالا/پایین) جای دستی را پاک می‌کند
+      if (s.position !== this.settings.position) this.clearCustomPosition();
+      this.settings.position = s.position;
+    }
     this.applySettings();
   };
 
@@ -233,10 +246,104 @@
     el.style.fontSize = this.settings.fontSize + "rem";
     el.style.color = this.settings.color;
     el.style.background = this.settings.bg;
-    // position handled by parent layer class
+    // جای لایه: اگر کاربر با کشیدن جا انتخاب کرده همان می‌ماند، وگرنه بالا/پایین
+    this.applyPosition();
+  };
+
+  // جای لایه زیرنویس: customPos (درصد) بر بالا/پایین پیش‌فرض اولویت دارد
+  SubtitleManager.prototype.applyPosition = function () {
     const layer = this.container;
-    layer.classList.remove("bottom", "top");
-    layer.classList.add(this.settings.position === "top" ? "top" : "bottom");
+    if (this.customPos) {
+      layer.classList.add("custom-pos");
+      layer.classList.remove("bottom", "top");
+      layer.style.left = this.customPos.x + "%";
+      layer.style.top = this.customPos.y + "%";
+      layer.style.bottom = "auto";
+      layer.style.right = "auto";
+    } else {
+      layer.classList.remove("custom-pos");
+      layer.style.left = "";
+      layer.style.top = "";
+      layer.style.bottom = "";
+      layer.style.right = "";
+      layer.classList.remove("bottom", "top");
+      layer.classList.add(this.settings.position === "top" ? "top" : "bottom");
+    }
+  };
+
+  SubtitleManager.prototype.clearCustomPosition = function () {
+    this.customPos = null;
+    try { localStorage.removeItem(this.posKey); } catch (e) {}
+    this.applyPosition();
+  };
+
+  SubtitleManager.prototype.resetPosition = function () {
+    this.clearCustomPosition();
+  };
+
+  // کشیدن زیرنویس با انگشت/ماوس: نگه‌داشتن روی متن + حرکت؛ دو ضربه = بازگشت به جای پیش‌فرض
+  SubtitleManager.prototype._bindDrag = function () {
+    const el = this.textEl;
+    const layer = this.container;
+    const self = this;
+    let startX = 0, startY = 0, dragging = false, moved = false, holdTimer = null;
+
+    function wrapRect() {
+      return layer.parentElement ? layer.parentElement.getBoundingClientRect() : null;
+    }
+    function isLocked() {
+      const wrap = layer.parentElement;
+      return wrap && wrap.classList.contains("locked");
+    }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    el.addEventListener("pointerdown", function (e) {
+      if (isLocked()) return;
+      if (el.classList.contains("hidden")) return; // متنی روی ویدیو نیست که بشود گرفت
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      startX = e.clientX; startY = e.clientY;
+      dragging = false; moved = false;
+      // نگه‌داشتن ۳۰۰ میلی‌ثانیه: حلقه راهنما دور متن می‌آید که معلوم شود قابل کشیدن است
+      holdTimer = setTimeout(function () {
+        if (!moved) el.classList.add("drag-hint");
+      }, 300);
+    });
+
+    el.addEventListener("pointermove", function (e) {
+      if (holdTimer == null && !dragging) return;
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      if (!dragging && Math.sqrt(dx * dx + dy * dy) > 8) {
+        dragging = true; moved = true;
+        el.classList.remove("drag-hint");
+        layer.classList.add("dragging");
+      }
+      if (!dragging) return;
+      const r = wrapRect();
+      if (!r || r.width === 0) return;
+      const x = clamp(((e.clientX - r.left) / r.width) * 100, 6, 94);
+      const y = clamp(((e.clientY - r.top) / r.height) * 100, 5, 95);
+      self.customPos = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+      self.applyPosition();
+      e.preventDefault();
+    });
+
+    function endDrag() {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      el.classList.remove("drag-hint");
+      if (dragging) {
+        dragging = false;
+        layer.classList.remove("dragging");
+        try { localStorage.setItem(self.posKey, JSON.stringify(self.customPos)); } catch (err) {}
+      }
+    }
+    el.addEventListener("pointerup", endDrag);
+    el.addEventListener("pointercancel", endDrag);
+
+    el.addEventListener("dblclick", function () {
+      if (isLocked()) return;
+      self.resetPosition();
+    });
   };
 
   SubtitleManager.prototype.update = function (time) {

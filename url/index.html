@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=20261130-19" />
-  <link rel="stylesheet" href="css/responsive.css?v=20261130-19" />
+  <link rel="stylesheet" href="css/style.css?v=20261130-20" />
+  <link rel="stylesheet" href="css/responsive.css?v=20261130-20" />
 </head>
 <body>
   <div class="app">
@@ -127,10 +127,15 @@
           </select>
         </div>
         <div class="field">
+          <label>جای زیرنویس</label>
+          <button class="btn small ghost" id="subPosResetBtn">↺ برگرداندن به جای پیش‌فرض</button>
+        </div>
+        <div class="field">
           <label>تاخیر (ثانیه)</label>
           <input type="number" id="subDelay" step="0.1" value="0" />
         </div>
       </div>
+      <div class="hint" style="margin-top:8px;">روی متن زیرنویس (روی ویدیو) انگشتت را نگه دار و بکش تا هر جایی از صفحه بگذاری؛ دو ضربه روی آن، جایش را به حالت اول برمی‌گرداند.</div>
       </div>
     </section>
 
@@ -229,15 +234,15 @@
     </div>
   </div>
 
-  <script src="libraries/paho-mqtt.js?v=20261130-19"></script>
-  <script src="js/utils.js?v=20261130-19"></script>
-  <script src="js/subtitles.js?v=20261130-19"></script>
-  <script src="js/streaming.js?v=20261130-19"></script>
-  <script src="js/controls.js?v=20261130-19"></script>
-  <script src="js/app.js?v=20261130-19"></script>
-  <script src="js/extaudio.js?v=20261130-19"></script>
-  <script src="js/cinema.js?v=20261130-19"></script>
-  <script src="js/playlist.js?v=20261130-19"></script>
-  <script src="js/rooms.js?v=20261130-19"></script>
+  <script src="libraries/paho-mqtt.js?v=20261130-20"></script>
+  <script src="js/utils.js?v=20261130-20"></script>
+  <script src="js/subtitles.js?v=20261130-20"></script>
+  <script src="js/streaming.js?v=20261130-20"></script>
+  <script src="js/controls.js?v=20261130-20"></script>
+  <script src="js/app.js?v=20261130-20"></script>
+  <script src="js/extaudio.js?v=20261130-20"></script>
+  <script src="js/cinema.js?v=20261130-20"></script>
+  <script src="js/playlist.js?v=20261130-20"></script>
+  <script src="js/rooms.js?v=20261130-20"></script>
 </body>
 </html>

@@ -77,7 +77,12 @@
     if (!queue.length) return null;
     var idx = -1;
     for (var i = 0; i < queue.length; i++) { if (queue[i].url === currentQueueUrl) { idx = i; break; } }
-    if (idx === -1) return queue[0];
+    if (idx === -1) {
+      // پخش مستقیم (نه از صف): اولین آیتم صف که همان ویدیوی در حال پخش نباشد
+      var src = video.currentSrc || "";
+      for (var j = 0; j < queue.length; j++) { if (queue[j].url !== src) return queue[j]; }
+      return null;
+    }
     return queue[idx + 1] || null;
   }
   function prevInQueue() {
@@ -124,7 +129,8 @@
     if (u && u !== currentQueueUrl) {
       var inQ = false;
       for (var i = 0; i < queue.length; i++) { if (queue[i].url === u) { inQ = true; break; } }
-      if (!inQ) { currentQueueUrl = ""; renderQueue(); }
+      if (inQ) { currentQueueUrl = u; renderQueue(); } // پخش مستقیمِ ویدیویی که در صف هست: هایلایت و «بعدی» درست کار کنند
+      else { currentQueueUrl = ""; renderQueue(); }
     }
   });
 
@@ -177,7 +183,7 @@
     var now = Date.now();
     if (now - lastHistSave < 5000 && !video.paused) return;
     lastHistSave = now;
-    var t = (video.currentTime >= video.duration - 5) ? 0 : video.currentTime;
+    var t = video.currentTime; // ویدیوی تمام‌شده با همان زمان پایان ذخیره می‌شود تا نوار پیشرفت پر نشان داده شود؛ ادامه‌دادن آن از اول شروع می‌شود (نگه‌بان pendingSeek)
     var ex = null;
     for (var i = 0; i < history.length; i++) { if (history[i].url === src) { ex = history[i]; break; } }
     if (ex) { ex.t = t; ex.d = video.duration; ex.at = now; }

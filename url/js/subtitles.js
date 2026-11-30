@@ -282,11 +282,18 @@
       const wr = layer.parentElement.getBoundingClientRect();
       const lr = layer.getBoundingClientRect();
       if (!wr.width || !wr.height || !lr.width || !lr.height) return;
+      // حد پایین = بالای نوار کنترل‌ها وقتی دیده می‌شوند؛ وگرنه پایین قاب
+      let bottomLimit = wr.bottom - M;
+      const controls = layer.parentElement.querySelector(".controls");
+      if (controls && !controls.classList.contains("hidden")) {
+        const cr = controls.getBoundingClientRect();
+        if (cr.height > 0) bottomLimit = Math.min(bottomLimit, cr.top - M);
+      }
       let dx = 0, dy = 0;
       if (lr.left < wr.left + M) dx = (wr.left + M) - lr.left;
       else if (lr.right > wr.right - M) dx = (wr.right - M) - lr.right;
       if (lr.top < wr.top + M) dy = (wr.top + M) - lr.top;
-      else if (lr.bottom > wr.bottom - M) dy = (wr.bottom - M) - lr.bottom;
+      else if (lr.bottom > bottomLimit) dy = bottomLimit - lr.bottom;
       if (!dx && !dy) return;
       this.customPos.x = Math.max(0, Math.min(100, this.customPos.x + (dx / wr.width) * 100));
       this.customPos.y = Math.max(0, Math.min(100, this.customPos.y + (dy / wr.height) * 100));

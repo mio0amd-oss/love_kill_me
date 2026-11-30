@@ -270,6 +270,15 @@
       layer.style.right = "";
       layer.classList.remove("bottom", "top");
       layer.classList.add(this.settings.position === "top" ? "top" : "bottom");
+      // جای پیش‌فرض پایین: وقتی نوار کنترل‌ها دیده می‌شود، کادر بالای آن بایستد
+      // تا نوار پیشرفت و دکمه‌ها زیر کادر قایم نشوند
+      if (this.settings.position !== "top") {
+        const controls = layer.parentElement && layer.parentElement.querySelector(".controls");
+        if (controls && !controls.classList.contains("hidden")) {
+          const cr = controls.getBoundingClientRect();
+          if (cr.height > 0) layer.style.bottom = (cr.height + 10) + "px";
+        }
+      }
     }
   };
 
@@ -391,12 +400,11 @@
       if (t >= c.start && t <= c.end) { cue = c; break; }
     }
     if (cue) {
-      const wasHidden = this.textEl.classList.contains("hidden");
       this.textEl.textContent = cue.text;
       this.textEl.classList.remove("hidden");
-      // وقتی زیرنویس دوباره دیده می‌شود، کادر را داخل قاب نگه دار
-      // (مثلاً بعد از رفرش یا چرخش صفحه، جای ذخیره‌شده ممکن است بیرون قاب بیفتد)
-      if (wasHidden) this.applyPosition();
+      // موقعیت را همیشه تازه کن تا جای پیش‌فرض و کادر کشیده‌شده
+      // با پنهان/نمایان شدن نوار کنترل‌ها هماهنگ بماند
+      this.applyPosition();
     } else {
       this.textEl.classList.add("hidden");
       this.textEl.textContent = "";

@@ -3,26 +3,37 @@
 
   const Controls = {};
 
-  Controls.bindAutoHide = function (container, controlsEl, video) {
+  // mediaEls: آرایه عنصرهای پخش (ویدیوی معمولی و movi) — فقط عنصر فعال رویداد می‌دهد
+  Controls.bindAutoHide = function (container, controlsEl, mediaEls) {
+    if (!Array.isArray(mediaEls)) mediaEls = [mediaEls];
     let hideTimer = null;
+    function anyPlaying() {
+      for (let i = 0; i < mediaEls.length; i++) {
+        try { if (mediaEls[i] && !mediaEls[i].paused) return true; } catch (e) {}
+      }
+      return false;
+    }
     function show() {
       controlsEl.classList.remove("hidden");
       clearTimeout(hideTimer);
-      if (!video.paused) {
+      if (anyPlaying()) {
         hideTimer = setTimeout(function () { controlsEl.classList.add("hidden"); }, 3200);
       }
     }
     function scheduleHide() {
       clearTimeout(hideTimer);
-      if (!video.paused) {
+      if (anyPlaying()) {
         hideTimer = setTimeout(function () { controlsEl.classList.add("hidden"); }, 3200);
       }
     }
     container.addEventListener("mousemove", show);
     container.addEventListener("touchstart", show, { passive: true });
     container.addEventListener("mouseleave", scheduleHide);
-    video.addEventListener("play", scheduleHide);
-    video.addEventListener("pause", function () { controlsEl.classList.remove("hidden"); clearTimeout(hideTimer); });
+    mediaEls.forEach(function (el) {
+      if (!el) return;
+      el.addEventListener("play", scheduleHide);
+      el.addEventListener("pause", function () { controlsEl.classList.remove("hidden"); clearTimeout(hideTimer); });
+    });
     controlsEl.classList.remove("hidden");
     return { show: show, hide: function () { controlsEl.classList.add("hidden"); } };
   };
@@ -42,9 +53,12 @@
     });
   };
 
-  Controls.bindProgress = function (progressEl, video, onSeek) {
+  // getMedia: تابعی که عنصر پخش فعال را برمی‌گرداند (ویدیوی معمولی یا movi)
+  Controls.bindProgress = function (progressEl, getMedia, onSeek) {
     let dragging = false;
     function seekToEvent(e) {
+      const video = (typeof getMedia === "function") ? getMedia() : getMedia;
+      if (!video) return;
       const rect = progressEl.getBoundingClientRect();
       const x = (e.clientX != null ? e.clientX : (e.touches ? e.touches[0].clientX : 0)) - rect.left;
       const pct = Math.max(0, Math.min(1, x / rect.width));

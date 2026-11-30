@@ -3,8 +3,12 @@
   "use strict";
   var $ = Utils.$;
   var video = $("#video"), urlInput = $("#urlInput"), playBtn = $("#playBtn");
+  var moviEl = $("#moviPlayer");
   var wrap = $("#playerWrap");
   if (!video || !playBtn) return;
+  // عنصر پخش فعال (ویدیوی معمولی یا movi)
+  function media() { try { return (window.__urlPlayerMedia && window.__urlPlayerMedia()) || video; } catch (e) { return video; } }
+  function onMedia(ev, fn) { [video, moviEl].forEach(function (el) { if (el) el.addEventListener(ev, fn); }); }
 
   var QUEUE_KEY = "urlplayer:queue", HIST_KEY = "urlplayer:history";
   function loadJSON(k, fallback) { try { var v = JSON.parse(localStorage.getItem(k)); return (v && typeof v === "object") ? v : fallback; } catch (e) { return fallback; } }
@@ -79,7 +83,7 @@
     for (var i = 0; i < queue.length; i++) { if (queue[i].url === currentQueueUrl) { idx = i; break; } }
     if (idx === -1) {
       // پخش مستقیم (نه از صف): اولین آیتم صف که همان ویدیوی در حال پخش نباشد
-      var src = video.currentSrc || "";
+      var src = media().currentSrc || "";
       for (var j = 0; j < queue.length; j++) { if (queue[j].url !== src) return queue[j]; }
       return null;
     }
@@ -118,11 +122,11 @@
       var el = $("#cdNum"); if (el) el.textContent = faNum(n);
     }, 1000) };
   }
-  video.addEventListener("ended", function () {
+  onMedia("ended", function () {
     var next = nextInQueue();
     if (next) showCountdown(next);
   });
-  video.addEventListener("loadstart", cancelCountdown);
+  onMedia("loadstart", cancelCountdown);
   // اگر کاربر دستی آدرس دیگری پخش کرد، هایلایت صف را پاک کن
   playBtn.addEventListener("click", function () {
     var u = urlInput ? urlInput.value.trim() : "";
@@ -166,42 +170,42 @@
     pendingSeek = { url: it.url, t: it.t };
     playUrl(it.url);
   }
-  video.addEventListener("loadedmetadata", function () {
-    if (pendingSeek && video.currentSrc === pendingSeek.url && isFinite(video.duration) && pendingSeek.t < video.duration - 1 && pendingSeek.t > 0) {
-      video.currentTime = pendingSeek.t;
+  onMedia("loadedmetadata", function () {
+    if (pendingSeek && media().currentSrc === pendingSeek.url && isFinite(media().duration) && pendingSeek.t < media().duration - 1 && pendingSeek.t > 0) {
+      media().currentTime = pendingSeek.t;
     }
     pendingSeek = null;
     renderQueue();
   });
   var lastHistSave = 0;
   function recordHistory() {
-    var src = video.currentSrc || "";
+    var src = media().currentSrc || "";
     if (!src || src.indexOf("blob:") === 0) return;
-    if (!isFinite(video.duration) || video.duration <= 0) return;
-  var finished = video.ended || video.currentTime >= video.duration - 1;
-    if (video.duration < 60 && video.currentTime < 30 && video.currentTime < video.duration * 0.5 && !finished) return; // کلیپ کوتاه را فقط اگر نصفه یا کامل دیده شده باشد ذخیره کن
+    if (!isFinite(media().duration) || media().duration <= 0) return;
+  var finished = media().ended || media().currentTime >= media().duration - 1;
+    if (media().duration < 60 && media().currentTime < 30 && media().currentTime < media().duration * 0.5 && !finished) return; // کلیپ کوتاه را فقط اگر نصفه یا کامل دیده شده باشد ذخیره کن
     var now = Date.now();
-    if (now - lastHistSave < 5000 && !video.paused) return;
+    if (now - lastHistSave < 5000 && !media().paused) return;
     lastHistSave = now;
-    var t = video.currentTime; // ویدیوی تمام‌شده با همان زمان پایان ذخیره می‌شود تا نوار پیشرفت پر نشان داده شود؛ ادامه‌دادن آن از اول شروع می‌شود (نگه‌بان pendingSeek)
+    var t = media().currentTime; // ویدیوی تمام‌شده با همان زمان پایان ذخیره می‌شود تا نوار پیشرفت پر نشان داده شود؛ ادامه‌دادن آن از اول شروع می‌شود (نگه‌بان pendingSeek)
     var ex = null;
     for (var i = 0; i < history.length; i++) { if (history[i].url === src) { ex = history[i]; break; } }
-    if (ex) { ex.t = t; ex.d = video.duration; ex.at = now; }
+    if (ex) { ex.t = t; ex.d = media().duration; ex.at = now; }
     else {
-      history.unshift({ url: src, title: titleOf(src), t: t, d: video.duration, at: now, fav: false });
+      history.unshift({ url: src, title: titleOf(src), t: t, d: media().duration, at: now, fav: false });
       if (history.length > 10) history.length = 10;
     }
     saveJSON(HIST_KEY, history);
     renderHistory();
   }
-  video.addEventListener("timeupdate", recordHistory);
-  video.addEventListener("pause", recordHistory);
-  video.addEventListener("ended", function () { recordHistory(); });
+  onMedia("timeupdate", recordHistory);
+  onMedia("pause", recordHistory);
+  onMedia("ended", function () { recordHistory(); });
 
   // ---------- دکمه‌ها ----------
   addBtn.addEventListener("click", function () {
     var statusEl = $("#statusText");
-    var url = (urlInput ? urlInput.value.trim() : "") || (video.currentSrc || "");
+    var url = (urlInput ? urlInput.value.trim() : "") || (media().currentSrc || "");
     if (!Utils.isValidUrl(url)) { if (statusEl) statusEl.textContent = "اول آدرس ویدیو را وارد کنید."; return; }
     for (var i = 0; i < queue.length; i++) { if (queue[i].url === url) { if (statusEl) statusEl.textContent = "این ویدیو در صف هست."; return; } }
     queue.push({ url: url, title: titleOf(url) });

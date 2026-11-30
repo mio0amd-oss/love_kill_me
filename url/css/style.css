@@ -521,3 +521,7 @@ body.cinema-mode .player-wrap { margin: 0; }
 .h-fill { display: block; height: 100%; background: #c81e1e; border-radius: 99px; }
 .h-time { font-size: .75rem; opacity: .7; }
 .hist-fav { color: #ff5a5a; }
+
+/* پخش‌کننده movi (فایل‌های چندصوتی لوکال) — مثل ویدیوی اصلی، تمام‌قد داخل قاب */
+#moviPlayer { width: 100%; height: 100%; display: block; background: #000; }
+#video.hidden, #moviPlayer.hidden { display: none; }

@@ -571,7 +571,7 @@
     if (state.currentRoom) { renderMembers(); updateRoomHeader(); }
     if (isNew && state.isHost && clientId !== state.myClientId) {
       hostSay(data.name + " به اتاق پیوست.");
-      const video = document.getElementById("video");
+      const video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
       if (video && video.currentSrc) sendLocalSync(video.paused ? "pause" : "play");
     }
   }
@@ -860,12 +860,12 @@
   // ---------- همگام‌سازی ویدیو ----------
   function sendLocalSync(action) {
     if (!state.currentRoom || !state.roomBase) return;
-    const video = document.getElementById("video");
+    const video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
     if (!video || !video.currentSrc) return;
     publish(state.roomBase + "/sync", { senderId: state.myClientId, action: action, time: video.currentTime || 0, ts: Date.now() }, false, 0);
   }
   function applyRemoteSync(action, time) {
-    const video = document.getElementById("video");
+    const video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
     if (!video || !video.currentSrc) return;
     state.applyingRemoteSync = true;
     try {
@@ -882,12 +882,13 @@
     setTimeout(function () { state.applyingRemoteSync = false; }, 300);
   }
   function bindVideoSync() {
-    const video = document.getElementById("video");
-    if (!video || video._roomsSyncBound) return;
-    video._roomsSyncBound = true;
-    video.addEventListener("play", function () { if (!state.applyingRemoteSync) sendLocalSync("play"); });
-    video.addEventListener("pause", function () { if (!state.applyingRemoteSync) sendLocalSync("pause"); });
-    video.addEventListener("seeked", function () { if (!state.applyingRemoteSync) sendLocalSync("seek"); });
+    [document.getElementById("video"), document.getElementById("moviPlayer")].forEach(function (video) {
+      if (!video || video._roomsSyncBound) return;
+      video._roomsSyncBound = true;
+      video.addEventListener("play", function () { if (!state.applyingRemoteSync) sendLocalSync("play"); });
+      video.addEventListener("pause", function () { if (!state.applyingRemoteSync) sendLocalSync("pause"); });
+      video.addEventListener("seeked", function () { if (!state.applyingRemoteSync) sendLocalSync("seek"); });
+    });
   }
 
   // ---------- اتصال UI ----------

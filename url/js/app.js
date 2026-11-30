@@ -3,12 +3,17 @@
 
   const $ = Utils.$;
 
+  // ویدیوی معمولی را جدا نگه می‌داریم؛ els.video با getter به عنصر پخش فعال
+  // (ویدیوی معمولی یا movi) اشاره می‌کند تا بقیه کد بدون تغییر کار کند
+  const nativeVideo = $("#video");
+
   const els = {
     urlInput: $("#urlInput"),
     playBtn: $("#playBtn"),
     videoFile: $("#videoFile"),
     playerWrap: $("#playerWrap"),
-    video: $("#video"),
+    video: nativeVideo,
+    movi: $("#moviPlayer"),
     bigPlayBtn: $("#bigPlayBtn"),
     spinner: $("#spinner"),
     controls: $("#controls"),
@@ -49,6 +54,7 @@
     resumeDismissBtn: $("#resumeDismissBtn"),
     openVlcBtn: $("#openVlcBtn"),
     openMxBtn: $("#openMxBtn"),
+    downloadFileBtn: $("#downloadFileBtn"),
     subtitleCard: $("#subtitleCard"),
     subtitleToggle: $("#subtitleToggle")
   };
@@ -80,8 +86,17 @@
     resumeAt: 0,
     lastSavedAt: 0,
     // صوت‌های داخلی فایل (فقط بعضی مرورگرها آن را پر می‌کنند؛ کروم برای فایل مستقیم معمولاً خالی است)
-    nativeAudio: null
+    nativeAudio: null,
+    // پخش چندصوتی لوکال با movi-player
+    moviActive: false,
+    moviTracks: null
   };
+
+  // عنصر پخش فعال: ویدیوی معمولی یا movi (وقتی فایل چندصوتی لوکال باز است)
+  // همه جای app.js که els.video می‌خواند، خودکار عنصر درست را می‌گیرد
+  function media() { return state.moviActive ? els.movi : nativeVideo; }
+  Object.defineProperty(els, "video", { get: function () { return media(); }, configurable: true });
+  window.__urlPlayerMedia = media;
 
   function showError(msg, actionHtml) {
     els.errorBox.innerHTML = Utils.escapeHtml(msg) + (actionHtml ? '<div class="action">' + actionHtml + '</div>' : "");
@@ -137,6 +152,10 @@
   }
 
   function destroyCurrent() {
+    // اگر movi فعال بود، آن را خاموش و ویدیوی معمولی را برگردان
+    if (state.moviActive) setMoviActive(false);
+    state.moviTracks = null;
+    try { if (els.movi) els.movi.removeAttribute("src"); } catch (e) {}
     if (state.controller && typeof state.controller.destroy === "function") {
       try { state.controller.destroy(); } catch (e) {}
     }
@@ -362,11 +381,135 @@
     }
   }
 
+  // روشن/خاموش کردن حالت movi: ویدیوی معمولی پنهان و movi نشان داده می‌شود (یا برعکس)
+  function setMoviActive(on) {
+    state.moviActive = !!on;
+    try {
+      if (els.movi) els.movi.classList.toggle("hidden", !on);
+      nativeVideo.classList.toggle("hidden", !!on);
+      // تصویر‌در‌تصویر برای movi در دسترس نیست
+      const pip = document.getElementById("pipBtn");
+      if (pip) pip.style.display = on ? "none" : "";
+      // اگر صوت خارجی (دوبله) فعال بود، movi صوت داخلی خودش را پخش می‌کند؛
+      // دوبله را متوقف کن تا دو صدا روی هم نیایند
+      if (on) {
+        const ea = document.getElementById("extAudio");
+        if (ea && ea.src && !ea.paused) { try { ea.pause(); } catch (e) {} }
+        const es = document.getElementById("extAudioStatus");
+        if (es && ea && ea.src) es.textContent = "صوت خارجی هنگام پخش چندصوتی متوقف شد — صوت داخلی فایل را از منوی «صوت» عوض کن.";
+      }
+    } catch (e) {}
+  }
+
+  // بررسی فایل لوکال با movi-player: اگر بیش از یک صوت داشت، همان‌جا پخش می‌شود
+  // (true یعنی movi پخش را گرفت؛ false یعنی باید با ویدیوی معمولی پخش شود)
+  async function tryMoviFile(file, blobUrl) {
+    const movi = els.movi;
+    if (!movi) return false;
+    clearError();
+    setStatus("در حال بررسی صوت‌های فایل...");
+    try {
+      // اگر ماژول movi هنوز بارگذاری نشده، یک بار تلاش کن (از CDN)
+      if (!window.customElements || !window.customElements.get("movi-player")) {
+        try {
+          await Promise.race([
+            import("https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"),
+            new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 10000); })
+          ]);
+        } catch (e) { return false; }
+      }
+      if (!window.customElements.get("movi-player")) return false;
+      destroyCurrent();
+      state.currentUrl = blobUrl;
+      const tracks = await new Promise(function (resolve) {
+        let done = false;
+        const finish = function (list) { if (!done) { done = true; resolve(list || null); } };
+        const readTracks = function () {
+          let list = null;
+          try { const p = movi.player; list = p && p.getAudioTracks ? p.getAudioTracks() : null; } catch (e) {}
+          return list;
+        };
+        const to = setTimeout(function () { finish(readTracks()); }, 12000);
+        const onTracks = function () {
+          const list = readTracks();
+          // اگر لیست هنوز خالی است، صبر کن تا trackschange یا تایم‌اوت
+          if (list && list.length) { clearTimeout(to); finish(list); }
+        };
+        movi.addEventListener("trackschange", onTracks, { once: true });
+        movi.addEventListener("loadedmetadata", onTracks, { once: true });
+        movi.addEventListener("error", function () { clearTimeout(to); finish(null); }, { once: true });
+        try { movi.src = file; } catch (e) { clearTimeout(to); finish(null); }
+      });
+      if (!tracks || tracks.length <= 1) {
+        try { movi.removeAttribute("src"); } catch (e) {}
+        return false;
+      }
+      // چندصوتی است — با movi پخش کن (منبع، خود File است نه blob URL)
+      state.moviTracks = tracks;
+      setMoviActive(true);
+      populateMoviAudioTracks(tracks);
+      try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+      els.spinner.classList.add("active");
+      startMoviPlayback();
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // پر کردن منوی صوت از تراک‌های movi؛ پیش‌فرض: فارسی، وگرنه اولی
+  function populateMoviAudioTracks(tracks) {
+    const mapped = tracks.map(function (t, i) {
+      const lang = t.language || t.lang || "";
+      return { index: (t.id != null ? t.id : i), label: (langName(lang) || t.label || ("صوت " + (i + 1))) + (t.codec ? " (" + t.codec + ")" : ""), lang: lang };
+    });
+    populateSelect(els.audioTrack, mapped, "صوت");
+    els.audioTrack.parentElement.classList.add("multi-audio");
+    let def = 0;
+    for (let i = 0; i < tracks.length; i++) {
+      const l = String(tracks[i].language || tracks[i].lang || "").toLowerCase();
+      if (l === "fa" || l === "per" || l === "fas") { def = i; break; }
+    }
+    const defId = tracks[def].id != null ? tracks[def].id : def;
+    els.audioTrack.value = String(defId);
+    try { if (els.movi.player) els.movi.player.setAudioTrack(defId); } catch (e) {}
+    setStatus("این فایل " + tracks.length + " صوت دارد — از منوی «صوت» عوض کن.");
+  }
+
+  // شروع پخش در حالت movi (مثل playVideo ولی برای عنصر movi)
+  function startMoviPlayback() {
+    const m = els.movi;
+    els.playPauseBtn.innerHTML = ICONS.pause;
+    m.play().then(function () {
+      els.spinner.classList.remove("active");
+      setStatus("در حال پخش");
+    }).catch(function (err) {
+      els.spinner.classList.remove("active");
+      els.playPauseBtn.innerHTML = ICONS.play;
+      els.bigPlayBtn.classList.remove("hidden");
+      if (err && err.name === "NotAllowedError") {
+        m.muted = true;
+        els.muteBtn.innerHTML = ICONS.unmute;
+        m.play().then(function () {
+          setStatus("در حال پخش (بی‌صدا) — برای صدا روی ویدیو بزنید");
+        }).catch(function () {
+          showError("مرورگر اجازه پخش نداد. روی ویدیو بزنید تا پخش شود.");
+          setStatus("");
+        });
+      } else {
+        showError("پخش شروع نشد: " + (err && err.message ? err.message : err));
+        setStatus("");
+      }
+    });
+  }
+
   // پخش فایل ویدیوی دانلودشده از گوشی (بدون نیاز به آدرس اینترنتی)
-  function playVideoFile(file) {
+  // اگر فایل چند صوت داشته باشد، با movi-player باز می‌شود تا صوت‌ها قابل تعویض باشند؛
+  // وگرنه مثل قبل با ویدیوی معمولی پخش می‌شود.
+  async function playVideoFile(file) {
     if (!file) return;
     const url = URL.createObjectURL(file);
     els.urlInput.value = file.name;
+    const usedMovi = await tryMoviFile(file, url);
+    if (usedMovi) return;
     playVideo(url);
   }
 
@@ -393,7 +536,8 @@
   function togglePlay() {
     const v = els.video;
     // بدون منبع بارگذاری‌شده play صدا نزن (ویدیوی خالی رویداد play می‌دهد و دکمه بزرگ گم می‌شود)
-    if (!v.currentSrc) return;
+    // در حالت movi منبع، خود File است و currentSrc ممکن است خالی باشد
+    if (!v.currentSrc && !state.moviActive) return;
     if (v.paused) { v.play().catch(function () {}); els.playPauseBtn.innerHTML = ICONS.pause; }
     // اگر در حال پخش است ولی بی‌صداست، زدن روی ویدیو اول صدا را برمی‌گرداند، نه توقف
     else if (v.muted) {
@@ -406,7 +550,7 @@
   // دکمه بزرگ وسط و زدن روی ویدیو: اگر هنوز چیزی بارگذاری نشده ولی آدرس در باکس هست، همان را پخش کن
   function handleBigPlay() {
     const v = els.video;
-    if (!v.currentSrc) {
+    if (!v.currentSrc && !state.moviActive) {
       const url = els.urlInput.value.trim();
       if (url) { playVideo(url); return; }
     }
@@ -514,7 +658,7 @@
     state.subtitles.container = els.subtitleLayer;
     state.subtitles.applySettings();
 
-    Controls.bindAutoHide(els.playerWrap, els.controls, els.video);
+    Controls.bindAutoHide(els.playerWrap, els.controls, [nativeVideo, els.movi]);
     Controls.bindKeyboard({
       playPause: togglePlay,
       seek: seek,
@@ -522,7 +666,7 @@
       fullscreen: toggleFullscreen,
       mute: toggleMute
     });
-    Controls.bindProgress(els.progress, els.video, function (t, pct) {
+    Controls.bindProgress(els.progress, function () { return media(); }, function (t, pct) {
       // بازخورد فوری هنگام کشیدن نوار، بدون انتظار برای timeupdate
       els.played.style.width = (pct * 100) + "%";
       if (els.progressThumb) els.progressThumb.style.left = (pct * 100) + "%";
@@ -531,33 +675,39 @@
       }
     });
 
-    // events
-    els.video.addEventListener("timeupdate", updateProgress);
-    els.video.addEventListener("loadedmetadata", updateProgress);
-    // اگر مرورگر صوت‌های داخلی فایل را نشان داد (مثل سافاری)، انتخاب صوت را فعال کن
-    els.video.addEventListener("loadedmetadata", function () {
-      try {
-        const at = els.video.audioTracks;
-        if (at && at.length > 1) {
-          state.nativeAudio = at;
-          const list = [];
-          for (let i = 0; i < at.length; i++) {
-            list.push({ index: i, label: langName(at[i].language) || at[i].label || ("صوت " + (i + 1)), lang: at[i].language });
+    // رویدادهای پخش را روی هر دو عنصر (ویدیوی معمولی و movi) ببند؛
+    // فقط عنصر فعال رویداد می‌دهد، پس هندلرها دو بار اجرا نمی‌شوند
+    function bindMediaEvents(el) {
+      if (!el) return;
+      el.addEventListener("timeupdate", updateProgress);
+      el.addEventListener("loadedmetadata", updateProgress);
+      // اگر مرورگر صوت‌های داخلی فایل را نشان داد (مثل سافاری)، انتخاب صوت را فعال کن
+      el.addEventListener("loadedmetadata", function () {
+        try {
+          const at = el.audioTracks;
+          if (at && at.length > 1) {
+            state.nativeAudio = at;
+            const list = [];
+            for (let i = 0; i < at.length; i++) {
+              list.push({ index: i, label: langName(at[i].language) || at[i].label || ("صوت " + (i + 1)), lang: at[i].language });
+            }
+            populateSelect(els.audioTrack, list, "صوت");
+            els.audioTrack.parentElement.classList.add("multi-audio");
+            for (let i = 0; i < at.length; i++) { if (at[i].enabled) els.audioTrack.value = String(i); }
           }
-          populateSelect(els.audioTrack, list, "صوت");
-          els.audioTrack.parentElement.classList.add("multi-audio");
-          for (let i = 0; i < at.length; i++) { if (at[i].enabled) els.audioTrack.value = String(i); }
-        }
-      } catch (e) {}
-    });
-    // زدن روی خود ویدیو = نمایش کنترل‌ها (اگر پنهان بودند) یا پخش/توقف؛ دابل‌تپ کنارها = ۱۰ ثانیه عقب/جلو
-    els.video.addEventListener("pointerdown", function () {
-      controlsHiddenAtDown = els.controls.classList.contains("hidden");
-    });
-    els.video.addEventListener("click", onVideoTap);
-    els.video.addEventListener("ended", function () { els.playPauseBtn.innerHTML = ICONS.play; els.bigPlayBtn.classList.remove("hidden"); setStatus("پایان"); clearSavedPosition(); });
-    els.video.addEventListener("play", function () { els.playPauseBtn.innerHTML = ICONS.pause; els.bigPlayBtn.classList.add("hidden"); });
-    els.video.addEventListener("pause", function () { els.playPauseBtn.innerHTML = ICONS.play; els.bigPlayBtn.classList.remove("hidden"); savePosition(); });
+        } catch (e) {}
+      });
+      // زدن روی خود ویدیو = نمایش کنترل‌ها (اگر پنهان بودند) یا پخش/توقف؛ دابل‌تپ کنارها = ۱۰ ثانیه عقب/جلو
+      el.addEventListener("pointerdown", function () {
+        controlsHiddenAtDown = els.controls.classList.contains("hidden");
+      });
+      el.addEventListener("click", onVideoTap);
+      el.addEventListener("ended", function () { els.playPauseBtn.innerHTML = ICONS.play; els.bigPlayBtn.classList.remove("hidden"); setStatus("پایان"); clearSavedPosition(); });
+      el.addEventListener("play", function () { els.playPauseBtn.innerHTML = ICONS.pause; els.bigPlayBtn.classList.add("hidden"); });
+      el.addEventListener("pause", function () { els.playPauseBtn.innerHTML = ICONS.play; els.bigPlayBtn.classList.remove("hidden"); savePosition(); });
+    }
+    bindMediaEvents(nativeVideo);
+    bindMediaEvents(els.movi);
     document.addEventListener("fullscreenchange", syncFullscreenBtn);
     document.addEventListener("webkitfullscreenchange", syncFullscreenBtn);
 
@@ -567,6 +717,14 @@
     });
     if (els.openVlcBtn) els.openVlcBtn.addEventListener("click", function () { openInExternalApp("org.videolan.vlc", "org.videolan.vlc"); });
     if (els.openMxBtn) els.openMxBtn.addEventListener("click", function () { openInExternalApp("com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.ad"); });
+    // دانلود فایل لینک: مرورگر فایل را دانلود می‌کند (به CORS کاری ندارد)؛
+    // بعد با «انتخاب فایل ویدیو» بازش کن تا صوت‌هایش جدا شوند
+    if (els.downloadFileBtn) els.downloadFileBtn.addEventListener("click", function () {
+      const url = els.urlInput.value.trim();
+      if (!Utils.isValidUrl(url)) { showError("اول آدرس ویدیو را وارد کنید."); return; }
+      window.open(url, "_blank");
+      setStatus("فایل در تب جدید باز شد — از منوی مرورگر «دانلود» را بزن؛ بعد از دانلود، با «📁 انتخاب فایل ویدیو» بازش کن تا صوت‌هایش جدا شوند.");
+    });
     els.urlInput.addEventListener("keydown", function (e) { if (e.key === "Enter") playVideo(els.urlInput.value.trim()); });
     els.playPauseBtn.addEventListener("click", togglePlay);
     // دکمه پخش بزرگ وسط ویدیو — هدف لمسی اصلی در موبایل
@@ -594,6 +752,17 @@
     els.audioTrack.addEventListener("change", function () {
       const idx = els.audioTrack.value;
       if (idx === "" || idx == null) return;
+      // حالت movi: تعویض صوت داخلی فایل (id را با نوع اصلی‌اش پیدا کن، چون مقدار select رشته است)
+      if (state.moviActive && els.movi && els.movi.player) {
+        let trackId = idx;
+        if (state.moviTracks) {
+          for (let i = 0; i < state.moviTracks.length; i++) {
+            if (String(state.moviTracks[i].id) === String(idx)) { trackId = state.moviTracks[i].id; break; }
+          }
+        }
+        try { els.movi.player.setAudioTrack(trackId); setStatus("صوت عوض شد."); } catch (e) { setStatus("تعویض صوت ناموفق بود."); }
+        return;
+      }
       if (state.controller && state.controller.engine !== "native") {
         state.controller.setAudio(idx);
       } else if (state.nativeAudio) {

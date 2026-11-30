@@ -4,9 +4,14 @@
   "use strict";
   var $ = Utils.$;
   var video = $("#video");
+  var moviEl = $("#moviPlayer");
   var wrap = $("#playerWrap");
   var statusEl = $("#statusText");
   if (!video || !wrap) return;
+  // عنصر پخش فعال (ویدیوی معمولی یا movi)؛ همه ژست‌ها و دکمه‌ها روی آن کار می‌کنند
+  function media() { try { return (window.__urlPlayerMedia && window.__urlPlayerMedia()) || video; } catch (e) { return video; } }
+  function mediaEls() { var a = [video]; if (moviEl) a.push(moviEl); return a; }
+  function onMedia(ev, fn) { mediaEls().forEach(function (el) { el.addEventListener(ev, fn); }); }
 
   function setStatus(msg) { if (statusEl) statusEl.textContent = msg || ""; }
 
@@ -31,14 +36,18 @@
   // ---------- روشنایی (با فیلتر CSS روی ویدیو؛ بدون نیاز به CORS) ----------
   var brightness = 1;
   try { var b0 = parseFloat(localStorage.getItem("urlplayer:brightness")); if (isFinite(b0) && b0 >= 0.3 && b0 <= 1.6) brightness = b0; } catch (e) {}
-  function applyBrightness() { video.style.filter = (brightness === 1) ? "" : "brightness(" + brightness + ")"; }
+  function applyBrightness() {
+    var f = (brightness === 1) ? "" : "brightness(" + brightness + ")";
+    video.style.filter = f;
+    if (moviEl) moviEl.style.filter = f;
+  }
   applyBrightness();
 
   // ---------- قفل صفحه ----------
   var locked = false;
   var bigPlayBtn = $("#bigPlayBtn");
   var lockBtn = null;
-  function isVideoTarget(t) { return t === video || (bigPlayBtn && (t === bigPlayBtn || bigPlayBtn.contains(t))); }
+  function isVideoTarget(t) { return t === video || t === moviEl || (bigPlayBtn && (t === bigPlayBtn || bigPlayBtn.contains(t))); }
   function setLocked(v) {
     locked = v;
     wrap.classList.toggle("locked", v);
@@ -65,41 +74,41 @@
   var g = null;
   var savedRate = null;
   var HOLD_MS = 450, MOVE_PX = 12;
-  try { video.style.touchAction = "none"; } catch (e) {}
-  video.addEventListener("pointerdown", function (e) {
+  try { video.style.touchAction = "none"; if (moviEl) moviEl.style.touchAction = "none"; } catch (e) {}
+  onMedia("pointerdown", function (e) {
     if (locked) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    var rect = video.getBoundingClientRect();
+    var rect = media().getBoundingClientRect();
     g = {
       x0: e.clientX, y0: e.clientY, t0: Date.now(), mode: null, moved: false, holdFired: false,
-      rect: rect, startVol: video.volume, startBright: brightness, startTime: video.currentTime,
+      rect: rect, startVol: media().volume, startBright: brightness, startTime: media().currentTime,
       side: e.clientX < rect.left + rect.width / 2 ? "left" : "right"
     };
     g.holdTimer = setTimeout(function () {
       if (!g || g.moved) return;
       g.holdFired = true; g.mode = "hold";
-      savedRate = video.playbackRate;
-      video.playbackRate = 2;
+      savedRate = media().playbackRate;
+      media().playbackRate = 2;
       showOverlay("⏩ 2×");
     }, HOLD_MS);
   });
-  video.addEventListener("pointermove", function (e) {
+  onMedia("pointermove", function (e) {
     if (!g || g.holdFired) return;
     var dx = e.clientX - g.x0, dy = e.clientY - g.y0;
     if (!g.moved && Math.abs(dx) < MOVE_PX && Math.abs(dy) < MOVE_PX) return;
     if (!g.moved) { g.moved = true; clearTimeout(g.holdTimer); g.mode = Math.abs(dx) > Math.abs(dy) ? "h" : "v"; }
     if (g.mode === "h") {
-      if (!isFinite(video.duration) || video.duration <= 0) return;
+      if (!isFinite(media().duration) || media().duration <= 0) return;
       var frac = dx / g.rect.width * 0.5; // کشیدن در تمام عرض = نصف طول فیلم
-      var t = Math.max(0, Math.min(video.duration, g.startTime + frac * video.duration));
-      video.currentTime = t;
+      var t = Math.max(0, Math.min(media().duration, g.startTime + frac * media().duration));
+      media().currentTime = t;
       var d = t - g.startTime;
       showOverlay((d >= 0 ? "⏩ +" : "⏪ −") + Utils.formatTime(Math.abs(d)));
     } else if (g.mode === "v") {
       var f = -dy / g.rect.height; // بالا = بیشتر
       if (g.side === "right") {
         var v = Math.max(0, Math.min(1, g.startVol + f));
-        video.volume = v;
+        media().volume = v;
         var vr = $("#volumeRange"); if (vr) vr.value = v;
         showOverlay("🔊 " + Math.round(v * 100) + "%");
       } else {
@@ -115,14 +124,14 @@
     clearTimeout(g.holdTimer);
     var suppress = false;
     if (g.holdFired) {
-      video.playbackRate = (savedRate != null && isFinite(savedRate)) ? savedRate : 1;
+      media().playbackRate = (savedRate != null && isFinite(savedRate)) ? savedRate : 1;
       savedRate = null; suppress = true;
     } else if (g.moved) { suppress = true; }
     g = null;
     if (suppress) { suppressNextClick = true; setTimeout(function () { suppressNextClick = false; }, 80); }
   }
-  video.addEventListener("pointerup", endGesture);
-  video.addEventListener("pointercancel", endGesture);
+  onMedia("pointerup", endGesture);
+  onMedia("pointercancel", endGesture);
 
   // ---------- دکمه‌ها در ردیف دوم کنترل‌ها ----------
   var subRow = document.querySelector(".controls-row.sub");
@@ -144,7 +153,7 @@
             var fsBtn = $("#fullscreenBtn"); if (fsBtn) fsBtn.click();
             await new Promise(function (r) { setTimeout(r, 600); });
           }
-          await video.requestPictureInPicture();
+          await media().requestPictureInPicture();
         } catch (err) { setStatus("تصویر در تصویر در دسترس نیست."); }
       })();
     });
@@ -173,7 +182,7 @@
       var min = parseInt(sleepSel.value, 10);
       if (min > 0) {
         sleepTimer = setTimeout(function () {
-          video.pause();
+          media().pause();
           sleepSel.value = "";
           setStatus("تایمر خواب: پخش متوقف شد.");
         }, min * 60000);
@@ -187,31 +196,31 @@
   if ("mediaSession" in navigator) {
     function updateMediaSession() {
       try {
-        var url = video.currentSrc || "";
+        var url = media().currentSrc || "";
         var title = "پخش ویدیو";
         if (url) {
           var m = decodeURIComponent(url.split("?")[0]).split("/").pop();
           if (m) title = m.replace(/\.[a-z0-9]{2,5}$/i, "");
         }
         navigator.mediaSession.metadata = new MediaMetadata({ title: title, artist: "پلیر URL", album: "subkazani.ir" });
-        navigator.mediaSession.playbackState = video.paused ? "paused" : "playing";
+        navigator.mediaSession.playbackState = media().paused ? "paused" : "playing";
       } catch (e) {}
     }
     try {
-      navigator.mediaSession.setActionHandler("play", function () { video.play().catch(function () {}); });
-      navigator.mediaSession.setActionHandler("pause", function () { video.pause(); });
+      navigator.mediaSession.setActionHandler("play", function () { media().play().catch(function () {}); });
+      navigator.mediaSession.setActionHandler("pause", function () { media().pause(); });
       navigator.mediaSession.setActionHandler("previoustrack", function () {
         if (window.__urlPlayerPrev) window.__urlPlayerPrev();
-        else if (isFinite(video.duration)) video.currentTime = Math.max(0, video.currentTime - 10);
+        else if (isFinite(media().duration)) media().currentTime = Math.max(0, media().currentTime - 10);
       });
       navigator.mediaSession.setActionHandler("nexttrack", function () {
         if (window.__urlPlayerNext) window.__urlPlayerNext();
-        else if (isFinite(video.duration)) video.currentTime = Math.min(video.duration, video.currentTime + 10);
+        else if (isFinite(media().duration)) media().currentTime = Math.min(media().duration, media().currentTime + 10);
       });
-      navigator.mediaSession.setActionHandler("seekto", function (d) { if (d && isFinite(d.seekTime)) video.currentTime = d.seekTime; });
+      navigator.mediaSession.setActionHandler("seekto", function (d) { if (d && isFinite(d.seekTime)) media().currentTime = d.seekTime; });
     } catch (e) {}
-    video.addEventListener("loadedmetadata", updateMediaSession);
-    video.addEventListener("play", function () { try { navigator.mediaSession.playbackState = "playing"; } catch (e) {} });
-    video.addEventListener("pause", function () { try { navigator.mediaSession.playbackState = "paused"; } catch (e) {} });
+    onMedia("loadedmetadata", updateMediaSession);
+    onMedia("play", function () { try { navigator.mediaSession.playbackState = "playing"; } catch (e) {} });
+    onMedia("pause", function () { try { navigator.mediaSession.playbackState = "paused"; } catch (e) {} });
   }
 })();

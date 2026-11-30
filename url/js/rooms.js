@@ -263,7 +263,7 @@
 
   // ---------- ابزار MQTT ----------
   function mqttReady() {
-    if (typeof Paho === "undefined" || !Paho.MQTT || !Paho.MQTT.Client) {
+    if (typeof Paho === "undefined" || !Paho.Client) {
       setStatus("کتابخانه MQTT بارگذاری نشده است؛ صفحه را تازه کنید.");
       return false;
     }
@@ -275,7 +275,7 @@
   function publish(topic, obj, retained, qos) {
     if (!state.client || !state.client.isConnected()) return false;
     try {
-      const msg = new Paho.MQTT.Message(obj == null ? "" : JSON.stringify(obj));
+      const msg = new Paho.Message(obj == null ? "" : JSON.stringify(obj));
       msg.destinationName = topic;
       msg.qos = (qos == null ? (retained ? 1 : 0) : qos);
       msg.retained = !!retained;
@@ -305,7 +305,7 @@
     let client;
     try {
       state.myClientId = newClientId();
-      client = new Paho.MQTT.Client(b.host, b.port, b.path, state.myClientId);
+      client = new Paho.Client(b.host, b.port, b.path, state.myClientId);
     } catch (e) {
       state.brokerIdx++;
       tryNextBroker(onReady, onFail);

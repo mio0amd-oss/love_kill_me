@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>probe clamp</title>
+<link rel="stylesheet" href="css/style.css?v=20261130-22">
+<style>body{background:#111;color:#eee;font-family:Tahoma} #out{white-space:pre-wrap;font-size:15px;line-height:1.7;padding:12px} .app{max-width:1100px;margin:0 auto}</style>
+</head>
+<body>
+<div class="app">
+  <section class="player-wrap" id="playerWrap">
+    <video id="video" playsinline preload="auto" src="https://test-videos.co.uk/vids/bigbuckbunny/webm/vp8/720/Big_Buck_Bunny_720_10s_1MB.webm"></video>
+    <div class="subtitle-layer bottom" id="subtitleLayer"><span class="subtitle-text hidden" id="subtitleText"></span></div>
+    <div class="controls" id="controls"><div class="controls-row sub"><button class="icon">⏸</button></div></div>
+  </section>
+  <pre id="out">running probe...</pre>
+</div>
+<script src="js/subtitles.js?v=20261130-22"></script>
+<script>
+(function () {
+  var out = document.getElementById("out");
+  function log(s) { out.textContent += "\n" + s; }
+  var layer = document.getElementById("subtitleLayer");
+  var text = document.getElementById("subtitleText");
+  var wrap = document.getElementById("playerWrap");
+  var video = document.getElementById("video");
+  var mgr = new Subtitles.SubtitleManager(layer);
+  mgr.addTrack({ id: "t1", label: "test", cues: [
+    { start: 1, end: 9, text: "سلام دنیا — این یک زیرنویس خیلی طولانی است که کادرش باید کامل داخل قاب ویدیو بماند حتی وقتی تا لبه صفحه کشیده شود" }
+  ]});
+  mgr.setActive("t1");
+  mgr.update(2);
+  function rects(label) {
+    var wr = wrap.getBoundingClientRect();
+    var vr = video.getBoundingClientRect();
+    var lr = layer.getBoundingClientRect();
+    var cs = getComputedStyle(layer);
+    log(label + " | customPos=" + JSON.stringify(mgr.customPos) +
+      " | wrap L" + Math.round(wr.left) + " T" + Math.round(wr.top) + " R" + Math.round(wr.right) + " B" + Math.round(wr.bottom) +
+      " | video L" + Math.round(vr.left) + " T" + Math.round(vr.top) + " R" + Math.round(vr.right) + " B" + Math.round(vr.bottom) +
+      " | layer L" + Math.round(lr.left) + " T" + Math.round(lr.top) + " R" + Math.round(lr.right) + " B" + Math.round(lr.bottom) +
+      " | insideWrap=" + (lr.left >= wr.left && lr.top >= wr.top && lr.right <= wr.right && lr.bottom <= wr.bottom) +
+      " | insideVideo=" + (lr.left >= vr.left && lr.top >= vr.top && lr.right <= vr.right && lr.bottom <= vr.bottom) +
+      " | transform=" + cs.transform + " transition=" + cs.transition);
+  }
+  function ptr(type, x, y) {
+    var ev;
+    try { ev = new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true }); }
+    catch (e) { ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }); ev.pointerId = 1; }
+    text.dispatchEvent(ev);
+  }
+  function dragTo(label, x, y) {
+    var wr = wrap.getBoundingClientRect();
+    var cx = wr.left + wr.width / 2, cy = wr.top + wr.height / 2;
+    ptr("pointerdown", cx, cy);
+    ptr("pointermove", cx, cy - 20);
+    ptr("pointermove", x, y);
+    ptr("pointerup", x, y);
+    rects(label);
+    mgr.resetPosition();
+  }
+  setTimeout(function () {
+    out.textContent = "PROBE v22 clamp — wrap/video/layer rects after scripted drags";
+    rects("default");
+    var wr = wrap.getBoundingClientRect();
+    dragTo("far-left", wr.left + wr.width * 0.05, wr.top + wr.height * 0.5);
+    dragTo("top-right", wr.left + wr.width * 0.95, wr.top + wr.height * 0.05);
+    dragTo("bottom", wr.left + wr.width * 0.5, wr.top + wr.height * 0.97);
+    dragTo("top-center", wr.left + wr.width * 0.5, wr.top + wr.height * 0.03);
+    log("DONE");
+  }, 800);
+})();
+</script>
+</body>
+</html>

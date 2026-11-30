@@ -213,7 +213,7 @@ select { min-width: 120px; }
   left: 0; right: 0;
   padding: 0 12px;
   pointer-events: none;
-  z-index: 5;
+  z-index: 7;
   text-align: center;
   transition: bottom .2s ease, top .2s ease;
 }
@@ -225,8 +225,9 @@ select { min-width: 120px; }
 .subtitle-layer.dragging { transition: none; }
 .subtitle-text {
   display: inline-block;
+  position: relative;
   max-width: 92%;
-  padding: 6px 12px;
+  padding: 10px 16px;
   border-radius: 8px;
   font-size: 1.1rem;
   line-height: 1.6;
@@ -246,6 +247,8 @@ select { min-width: 120px; }
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* ناحیه لمس بزرگ‌تر از خود متن، که گرفتن زیرنویس با انگشت راحت‌تر شود */
+.subtitle-text::before { content: ""; position: absolute; inset: -14px -20px; }
 .subtitle-text.drag-hint { outline: 2px dashed rgba(255,255,255,.75); outline-offset: 5px; }
 .subtitle-layer.dragging .subtitle-text { cursor: grabbing; }
 .subtitle-text.hidden { display: none; }

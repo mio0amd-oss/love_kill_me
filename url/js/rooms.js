@@ -63,7 +63,9 @@
     joinWait: null,        // {name, type, password, asCreate, gotInfo, info, timer, joinTimer}
     heartbeatTimer: null,
     pruneTimer: null,
-    roomBase: null         // پیشوند تاپیک اتاق فعلی
+    roomBase: null,        // پیشوند تاپیک اتاق فعلی
+    roomInfo: null,        // اطلاعات retained اتاق (name/type/createdAt)
+    abandonCheckTimer: null
   };
 
   const MAX_MESSAGES = 200;
@@ -71,6 +73,8 @@
   const MAX_NAME_LEN = 30;
   const RATE_WINDOW_MS = 10000;
   const RATE_MAX = 6;
+  // اتاقی که ۱۵ دقیقه هیچ‌کس توش نباشد حذف می‌شود (قانون ارباب)
+  const EMPTY_DELETE_MS = 15 * 60 * 1000;
   const rateBuckets = new Map(); // clientId -> timestamps[]
 
   const BROKERS = [
@@ -134,6 +138,14 @@
       list = list.slice(0, 8);
       localStorage.setItem("urlplayer:recentRooms", JSON.stringify(list));
     } catch (e) {}
+  }
+  // فراموش کردن اتاق از فهرست اخیر (وقتی معلوم شد اتاق دیگر وجود ندارد)
+  function forgetRoom(name) {
+    try {
+      const list = getRecentRooms().filter(r => r.name !== name);
+      localStorage.setItem("urlplayer:recentRooms", JSON.stringify(list));
+    } catch (e) {}
+    renderRecentRooms();
   }
   function renderRecentRooms() {
     if (!els.publicRooms) return;
@@ -345,6 +357,7 @@
   function disconnectClient() {
     stopHeartbeat();
     if (state.loadingTimer) { clearTimeout(state.loadingTimer); state.loadingTimer = null; }
+    if (state.abandonCheckTimer) { clearTimeout(state.abandonCheckTimer); state.abandonCheckTimer = null; }
     if (state.joinWait) {
       if (state.joinWait.timer) clearTimeout(state.joinWait.timer);
       if (state.joinWait.joinTimer) clearTimeout(state.joinWait.joinTimer);
@@ -384,24 +397,84 @@
     if (rest === "sync") return onSync(data);
   }
 
+  // ---------- حذف اتاق‌های خالیِ قدیمی (بعد از ۱۵ دقیقه بدون عضو) ----------
+  // عضو «زنده» یعنی ضربان (heartbeat) او در ۹۰ ثانیه اخیر رسیده باشد.
+  function liveMemberCount() {
+    const now = Date.now();
+    let n = 0;
+    state.members.forEach(function (m) { if (m.at && now - m.at <= PRUNE_AFTER_MS) n++; });
+    return n;
+  }
+  // آخرین فعالیت اتاق: ساخت، آخرین ضربان عضو، یا آخرین پیام
+  function roomLastActivity() {
+    let last = 0;
+    if (state.roomInfo && state.roomInfo.createdAt) last = Math.max(last, state.roomInfo.createdAt);
+    state.members.forEach(function (m) { if (m.at) last = Math.max(last, m.at); });
+    state.messages.forEach(function (m) { if (m.timestamp) last = Math.max(last, m.timestamp); });
+    return last;
+  }
+  // اتاق متروکه است اگر هیچ عضو زنده‌ای نداشته باشد و از آخرین فعالیتش ۱۵ دقیقه گذشته باشد
+  function isRoomAbandoned() {
+    if (liveMemberCount() > 0) return false;
+    const last = roomLastActivity();
+    if (!last) return false;
+    return Date.now() - last > EMPTY_DELETE_MS;
+  }
+  // پاک کردن همه پیام‌های retained اتاق از روی بروکر (info/host/members/chat)
+  function deleteRoomTopics(base) {
+    if (!base) return;
+    clearRetained(base + "/info");
+    clearRetained(base + "/host");
+    state.members.forEach(function (m, id) { clearRetained(base + "/members/" + id); });
+    const chatIds = new Set(state.myMsgIds);
+    state.messages.forEach(function (m) { if (m.id) chatIds.add(m.id); });
+    chatIds.forEach(function (id) { clearRetained(base + "/chat/" + id); });
+  }
+
   function onInfo(data) {
     if (!state.joinWait) return;
     if (data && data.name) {
       state.joinWait.gotInfo = true;
       if (state.joinWait.timer) { clearTimeout(state.joinWait.timer); state.joinWait.timer = null; }
       state.joinWait.info = data;
+      state.roomInfo = data;
       proceedAfterInfo();
     }
   }
   function proceedAfterInfo() {
     const w = state.joinWait;
     if (!w || !w.info) return;
-    if (w.asCreate) {
-      setStatus("اتاق «" + w.name + "» از قبل وجود دارد؛ به آن می‌پیوندم...");
-      finishJoin(w.name, w.info.type, w.password);
-    } else {
-      finishJoin(w.name, w.info.type, w.password);
-    }
+    // پیام‌های retained اعضا و چت ممکن است کمی بعد از info برسند؛ یک ثانیه
+    // صبر می‌کنیم تا معلوم شود اتاق واقعاً خالی و قدیمی است یا نه.
+    if (state.abandonCheckTimer) clearTimeout(state.abandonCheckTimer);
+    state.abandonCheckTimer = setTimeout(function () {
+      state.abandonCheckTimer = null;
+      const ww = state.joinWait;
+      if (!ww || !ww.info) return;
+      if (isRoomAbandoned()) {
+        // اتاق ۱۵ دقیقه است که هیچ‌کس توش نیست: کامل حذفش کن
+        deleteRoomTopics(state.roomBase);
+        forgetRoom(ww.name);
+        if (ww.asCreate) {
+          // سازنده می‌خواست اتاق را بسازد: بعد از پاک کردن بقایای قدیمی، تازه بساز
+          state.joinWait = null;
+          publish(state.roomBase + "/info", { name: ww.name, type: ww.type, hostId: state.myClientId, createdAt: Date.now() }, true, 1);
+          state.roomInfo = { name: ww.name, type: ww.type, hostId: state.myClientId, createdAt: Date.now() };
+          publishHostClaim();
+          enterRoom(ww.name, ww.type, true, ww.password);
+        } else {
+          setStatus("اتاق «" + ww.name + "» بعد از ۱۵ دقیقه خالی بودن حذف شد.");
+          cleanupJoin();
+        }
+        return;
+      }
+      if (ww.asCreate) {
+        setStatus("اتاق «" + ww.name + "» از قبل وجود دارد؛ به آن می‌پیوندم...");
+        finishJoin(ww.name, ww.info.type, ww.password);
+      } else {
+        finishJoin(ww.name, ww.info.type, ww.password);
+      }
+    }, 1000);
   }
   function finishJoin(name, type, password) {
     const w = state.joinWait;
@@ -642,7 +715,9 @@
         const w = state.joinWait;
         if (!w || w.gotInfo) return;
         state.joinWait = null;
-        publish(base + "/info", { name: name, type: type, hostId: state.myClientId, createdAt: Date.now() }, true, 1);
+        const info = { name: name, type: type, hostId: state.myClientId, createdAt: Date.now() };
+        publish(base + "/info", info, true, 1);
+        state.roomInfo = info;
         publishHostClaim();
         enterRoom(name, type, true, password);
       }, 1800);
@@ -667,6 +742,7 @@
         const w = state.joinWait;
         if (!w || w.gotInfo) return;
         setStatus("اتاق «" + name + "» یافت نشد. اگر می‌خواهید آن را بسازید، روی «ایجاد اتاق» بزنید.");
+        forgetRoom(name);
         cleanupJoin();
       }, 5000);
     });
@@ -702,6 +778,7 @@
     state.isHost = false;
     state.amMuted = false;
     state.hostId = null;
+    state.roomInfo = null;
     state.messages = [];
     state.seenMsgIds = new Set();
     state.myMsgIds = [];
@@ -709,6 +786,7 @@
     state.lastSyncTs = 0;
     state.loadingHistory = false;
     if (state.loadingTimer) { clearTimeout(state.loadingTimer); state.loadingTimer = null; }
+    if (state.abandonCheckTimer) { clearTimeout(state.abandonCheckTimer); state.abandonCheckTimer = null; }
     hideCurrentRoom();
   }
 

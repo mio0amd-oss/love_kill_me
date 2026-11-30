@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=20261130-13" />
-  <link rel="stylesheet" href="css/responsive.css?v=20261130-13" />
+  <link rel="stylesheet" href="css/style.css?v=20261130-14" />
+  <link rel="stylesheet" href="css/responsive.css?v=20261130-14" />
 </head>
 <body>
   <div class="app">
@@ -26,6 +26,11 @@
         <button class="btn primary" id="playBtn">▶ پخش</button>
       </div>
       <div class="hint">نمونه: https://example.com/video.mp4 یا https://example.com/playlist.m3u8</div>
+      <div class="row" style="margin-top:10px;align-items:center;">
+        <span class="hint" style="margin-top:0;">یا فایل ویدیو از گوشی (دانلودشده):</span>
+        <label class="btn small" for="videoFile" style="cursor:pointer;">📁 انتخاب فایل ویدیو</label>
+        <input type="file" id="videoFile" accept="video/*,.mkv,.mp4,.webm,.mov,.m4v" style="display:none;" />
+      </div>
       <div class="row" style="margin-top:10px;align-items:center;">
         <span class="hint" style="margin-top:0;">باز کردن در برنامه (برای تعویض صوت فایل):</span>
         <button class="btn small" id="openVlcBtn">VLC</button>
@@ -222,13 +227,15 @@
     </div>
   </div>
 
-  <script src="libraries/peerjs.min.js?v=20261130-13"></script>
-  <script src="js/utils.js?v=20261130-13"></script>
-  <script src="js/subtitles.js?v=20261130-13"></script>
-  <script src="js/streaming.js?v=20261130-13"></script>
-  <script src="js/controls.js?v=20261130-13"></script>
-  <script src="js/app.js?v=20261130-13"></script>
-  <script src="js/extaudio.js?v=20261130-13"></script>
-  <script src="js/rooms.js?v=20261130-13"></script>
+  <script src="libraries/peerjs.min.js?v=20261130-14"></script>
+  <script src="js/utils.js?v=20261130-14"></script>
+  <script src="js/subtitles.js?v=20261130-14"></script>
+  <script src="js/streaming.js?v=20261130-14"></script>
+  <script src="js/controls.js?v=20261130-14"></script>
+  <script src="js/app.js?v=20261130-14"></script>
+  <script src="js/extaudio.js?v=20261130-14"></script>
+  <script src="js/cinema.js?v=20261130-14"></script>
+  <script src="js/playlist.js?v=20261130-14"></script>
+  <script src="js/rooms.js?v=20261130-14"></script>
 </body>
 </html>

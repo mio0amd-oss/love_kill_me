@@ -6,6 +6,7 @@
   const els = {
     urlInput: $("#urlInput"),
     playBtn: $("#playBtn"),
+    videoFile: $("#videoFile"),
     playerWrap: $("#playerWrap"),
     video: $("#video"),
     bigPlayBtn: $("#bigPlayBtn"),
@@ -106,7 +107,9 @@
   function savePosition() {
     try {
       const v = els.video;
-      if (!state.currentUrl || !isFinite(v.duration) || v.duration <= 0) return;
+      // فایل‌های لوکال (blob:) بعد از رفرش از بین می‌روند؛ جایشان را ذخیره نکن
+      if (!state.currentUrl || state.currentUrl.indexOf("blob:") === 0) return;
+      if (!isFinite(v.duration) || v.duration <= 0) return;
       // اول فیلم یا نزدیک پایان: جای ذخیره‌شده قبلی را پاک کن
       if (v.currentTime < 5 || v.currentTime >= v.duration - 5) { clearSavedPosition(); return; }
       localStorage.setItem(RESUME_KEY, JSON.stringify({ url: state.currentUrl, t: v.currentTime, d: v.duration, at: Date.now() }));
@@ -136,6 +139,10 @@
       try { state.controller.destroy(); } catch (e) {}
     }
     state.controller = null;
+    // اگر فیلم قبلی فایل لوکال بود، آدرس موقتش را آزاد کن
+    if (state.currentUrl && state.currentUrl.indexOf("blob:") === 0) {
+      try { URL.revokeObjectURL(state.currentUrl); } catch (e) {}
+    }
     // reset video
     try { els.video.pause(); } catch (e) {}
     els.video.removeAttribute("src");
@@ -216,12 +223,15 @@
     try {
       const res = await fetch(url, { mode: "cors", cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      const text = await res.text();
+      const buf = await res.arrayBuffer();
+      const text = (typeof Subtitles.decodeSubtitleBytes === "function")
+        ? Subtitles.decodeSubtitleBytes(buf)
+        : new TextDecoder("utf-8").decode(buf);
       const hint = Utils.extOf(url);
       const label = url.split("/").pop() || "زیرنویس URL";
       await loadSubtitleFromText(text, label, hint);
     } catch (e) {
-      showError("بارگذاری زیرنویس از URL ناموفق بود (احتمالاً CORS). " + (e && e.message ? e.message : ""));
+      showError("بارگذاری زیرنویس از URL ناموفق بود (احتمالاً CORS). اگر نشد، فایل را دانلود کن و از «انتخاب فایل» اضافه کن. " + (e && e.message ? e.message : ""));
     }
   }
 
@@ -229,17 +239,20 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = function (e) {
-      const text = e.target.result;
+      const buf = e.target.result;
+      const text = (typeof Subtitles.decodeSubtitleBytes === "function")
+        ? Subtitles.decodeSubtitleBytes(buf)
+        : new TextDecoder("utf-8").decode(buf);
       const hint = file.name.split(".").pop().toLowerCase();
       loadSubtitleFromText(text, file.name, hint);
     };
     reader.onerror = function () { showError("خواندن فایل زیرنویس ناموفق بود."); };
-    reader.readAsText(file, "UTF-8");
+    reader.readAsArrayBuffer(file);
   }
 
   async function playVideo(url) {
     clearError();
-    if (!Utils.isValidUrl(url)) {
+    if (!Utils.isValidUrl(url) && url.indexOf("blob:") !== 0) {
       showError("آدرس وارد شده نامعتبر است. لطفاً یک URL با http یا https وارد کنید.");
       return;
     }
@@ -321,6 +334,14 @@
       showError("پخش شروع نشد: " + (e && e.message ? e.message : e));
       setStatus("");
     }
+  }
+
+  // پخش فایل ویدیوی دانلودشده از گوشی (بدون نیاز به آدرس اینترنتی)
+  function playVideoFile(file) {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    els.urlInput.value = file.name;
+    playVideo(url);
   }
 
   function updateProgress() {
@@ -515,6 +536,9 @@
     document.addEventListener("webkitfullscreenchange", syncFullscreenBtn);
 
     els.playBtn.addEventListener("click", function () { playVideo(els.urlInput.value.trim()); });
+    if (els.videoFile) els.videoFile.addEventListener("change", function () {
+      if (els.videoFile.files && els.videoFile.files[0]) { playVideoFile(els.videoFile.files[0]); els.videoFile.value = ""; }
+    });
     if (els.openVlcBtn) els.openVlcBtn.addEventListener("click", function () { openInExternalApp("org.videolan.vlc", "org.videolan.vlc"); });
     if (els.openMxBtn) els.openMxBtn.addEventListener("click", function () { openInExternalApp("com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.ad"); });
     els.urlInput.addEventListener("keydown", function (e) { if (e.key === "Enter") playVideo(els.urlInput.value.trim()); });

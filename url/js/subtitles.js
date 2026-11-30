@@ -268,8 +268,81 @@
     this.textEl.textContent = "";
   };
 
+  // رمزگشایی هوشمند بایت‌های زیرنویس: بعضی فایل‌ها (مثلاً خروجی‌های فارسی) ترکیبی از
+  // UTF-8 و UTF-16LE هستند و حتی وسط یک خط انکودینگ عوض می‌شود. بعضی فایل‌ها علاوه بر
+  // آن، خرابی سیستماتیک دارند: ی (U+06CC) به‌صورت [D8 AC 06] و ک/گ به‌صورت [C2 A9] و
+  // [C2 AF] ذخیره شده‌اند (باقی‌مانده تبدیل اشتباه Windows-1256 به UTF-8). این تابع
+  // خط‌به‌خط بایت‌ها را می‌خواند و در هر نقطه بهترین تفسیر (UTF-8 یا UTF-16LE) را
+  // انتخاب می‌کند و آن خرابی‌های شناخته‌شده را هم ترمیم می‌کند.
+  function decodeSubtitleBytes(buf) {
+    var bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    function strip(text) { return text.replace(/\u0000/g, "").replace(/^\uFEFF/, ""); }
+    // BOM: فایل سالم با یک انکودینگ
+    if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+      return strip(new TextDecoder("utf-8").decode(bytes.subarray(3)));
+    }
+    if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+      return strip(new TextDecoder("utf-16le").decode(bytes.subarray(2)));
+    }
+    if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+      return strip(new TextDecoder("utf-16be").decode(bytes.subarray(2)));
+    }
+    // نشانه خرابی Windows-1256: «ی» خراب‌شده [D8 AC 06]
+    var mangled = false;
+    for (var mi = 0; mi + 2 < bytes.length; mi++) {
+      if (bytes[mi] === 0xD8 && bytes[mi + 1] === 0xAC && bytes[mi + 2] === 0x06) { mangled = true; break; }
+    }
+    // تقسیم به خط‌ها روی بایت 0x0A (با مصرف 0x00 بعدی برای newline در UTF-16LE)
+    var lines = [], start = 0;
+    for (var i = 0; i < bytes.length; i++) {
+      if (bytes[i] === 0x0A) {
+        var next = (i + 1 < bytes.length) ? bytes[i + 1] : -1;
+        if (next === 0x06 || next === 0x20) continue; // 0x0A وسط یک کاراکتر (U+060A یا U+200A)، نه انتهای خط
+        var lb = bytes.subarray(start, i);
+        if (lb.length >= 2 && lb[lb.length - 2] === 0x0D && lb[lb.length - 1] === 0x00) lb = lb.subarray(0, lb.length - 2);
+        else if (lb.length >= 1 && lb[lb.length - 1] === 0x0D) lb = lb.subarray(0, lb.length - 1);
+        lines.push(lb);
+        if (next === 0x00) i++;
+        start = i + 1;
+      }
+    }
+    if (start < bytes.length) lines.push(bytes.subarray(start));
+    // بایت‌های بالای مجاز برای واحد UTF-16LE (0x20 را کنار گذاشتیم چون «حرف + فاصله» در
+    // متن UTF-8 را می‌خورد و خراب می‌کرد)
+    var LE_HI = { 0: 1, 6: 1, 7: 1, 251: 1, 252: 1, 253: 1, 254: 1 };
+    function isCont(b) { return b >= 0x80 && b <= 0xBF; }
+    var td8 = new TextDecoder("utf-8");
+    function decodeLine(lb) {
+      var s = "", j = 0;
+      while (j < lb.length) {
+        var b0 = lb[j], b1 = (j + 1 < lb.length) ? lb[j + 1] : -1;
+        var b2 = (j + 2 < lb.length) ? lb[j + 2] : -1;
+        var b3 = (j + 3 < lb.length) ? lb[j + 3] : -1;
+        // ترمیم «ی» خراب‌شده: [D8 AC 06] یعنی «ی»، نه «ج»
+        if (b0 === 0xD8 && b1 === 0xAC && b2 === 0x06) { s += "\u06CC"; j += 3; continue; }
+        // ترمیم «ک» و «گ» خراب‌شده — فقط در فایل‌هایی که نشانه خرابی را دارند
+        if (mangled && b0 === 0xC2 && b1 === 0xA9) { s += "\u06A9"; j += 2; if (lb[j] === 0x06) j += 1; continue; }
+        if (mangled && b0 === 0xC2 && b1 === 0xAF) { s += "\u06AF"; j += 2; if (lb[j] === 0x06) j += 1; continue; }
+        // ترمیم «چ» خراب‌شده (U+2020 † همان چ است)
+        if (mangled && b0 === 0xE2 && b1 === 0x80 && b2 === 0xA0) { s += "\u0686"; j += 3; continue; }
+        if ((b0 === 0xD8 || b0 === 0xD9) && isCont(b1)) { s += td8.decode(lb.subarray(j, j + 2)); j += 2; continue; }
+        if (b0 >= 0xC2 && b0 <= 0xDF && isCont(b1)) { s += td8.decode(lb.subarray(j, j + 2)); j += 2; continue; }
+        if (b0 >= 0xE0 && b0 <= 0xEF && isCont(b1) && isCont(b2)) { s += td8.decode(lb.subarray(j, j + 3)); j += 3; continue; }
+        if (b0 >= 0xF0 && b0 <= 0xF4 && isCont(b1) && isCont(b2) && isCont(b3)) { s += td8.decode(lb.subarray(j, j + 4)); j += 4; continue; }
+        if (b1 >= 0 && LE_HI[b1]) { s += String.fromCharCode(b0 | (b1 << 8)); j += 2; continue; }
+        if (b0 >= 0x20 && b0 <= 0x7E) { s += String.fromCharCode(b0); j += 1; continue; }
+        j += 1; // بایت خراب/ناشناخته: رد شو
+      }
+      return s;
+    }
+    var out = [];
+    for (var li = 0; li < lines.length; li++) out.push(decodeLine(lines[li]));
+    return strip(out.join("\n"));
+  }
+
   global.Subtitles = {
     parseSubtitles: parseSubtitles,
+    decodeSubtitleBytes: decodeSubtitleBytes,
     SubtitleManager: SubtitleManager
   };
 })(window);

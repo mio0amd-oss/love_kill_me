@@ -449,3 +449,29 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
   .time { min-width: 90px; font-size: .8rem; }
   .chat-messages { height: 200px; }
 }
+/* ===== بسته سینمایی + صف پخش (v20261130-14) ===== */
+.controls-row.sub { flex-wrap: wrap; }
+.controls-row.sub #sleepSelect { max-width: 108px; }
+.icon.active { background: rgba(200,30,30,.35); border-color: rgba(255,255,255,.35); }
+.gesture-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: rgba(0,0,0,.65); color: #fff; font-size: 1.15rem; font-weight: 600; padding: 10px 18px; border-radius: 999px; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 30; white-space: nowrap; }
+.gesture-overlay.show { opacity: 1; }
+.player-wrap.locked #controls { pointer-events: none; }
+.player-wrap.locked #lockBtn { pointer-events: auto; }
+body.cinema-mode { background: #000; }
+body.cinema-mode .app > *:not(#playerWrap) { display: none !important; }
+body.cinema-mode .app { padding: 0; max-width: none; }
+body.cinema-mode .player-wrap { margin: 0; }
+.countdown-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); z-index: 25; }
+.cd-box { background: rgba(10,10,10,.9); border: 1px solid var(--border); border-radius: 14px; padding: 18px 22px; text-align: center; max-width: 86%; }
+.cd-title { font-weight: 600; margin-bottom: 6px; }
+.cd-num { font-size: 2.2rem; font-weight: 700; margin: 6px 0 12px; }
+.queue-list, .history-list { display: flex; flex-direction: column; gap: 6px; }
+.queue-item, .history-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255,255,255,.03); }
+.queue-item.current { border-color: rgba(200,30,30,.6); background: rgba(200,30,30,.12); }
+.q-index { min-width: 20px; text-align: center; opacity: .7; }
+.q-title, .h-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.h-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.h-bar { height: 5px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; }
+.h-fill { display: block; height: 100%; background: #c81e1e; border-radius: 99px; }
+.h-time { font-size: .75rem; opacity: .7; }
+.hist-fav { color: #ff5a5a; }

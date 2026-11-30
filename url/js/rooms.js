@@ -74,6 +74,9 @@
   const rateBuckets = new Map(); // clientId -> timestamps[]
 
   const BROKERS = [
+    // Eclipse اول است چون روی پورت ۴۴۳ (پورت استاندارد HTTPS) کار می‌کند و
+    // از فایروال‌ها و شبکه‌های محدود راحت‌تر رد می‌شود؛ EMQX و HiveMQ پشتیبان‌اند.
+    { host: "mqtt.eclipseprojects.io", port: 443, path: "/mqtt" },
     { host: "broker.emqx.io", port: 8084, path: "/mqtt" },
     { host: "broker.hivemq.com", port: 8884, path: "/mqtt" }
   ];

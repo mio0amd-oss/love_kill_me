@@ -26,6 +26,7 @@
     speed: $("#speedSelect"),
     quality: $("#qualitySelect"),
     audioTrack: $("#audioTrackSelect"),
+    ccBtn: $("#ccBtn"),
     subtitleSelect: $("#subtitleSelect"),
     subtitleUrl: $("#subtitleUrl"),
     subtitleFile: $("#subtitleFile"),
@@ -178,6 +179,27 @@
     if (state.activeSubtitleId) els.subtitleSelect.value = state.activeSubtitleId;
   }
 
+  // دکمه CC در ردیف کنترل‌ها: چرخه بین زیرنویس‌ها (خاموش ← تراک ۱ ← تراک ۲ ← ...)
+  function updateCcBtn() {
+    if (!els.ccBtn) return;
+    const on = !!state.activeSubtitleId;
+    els.ccBtn.classList.toggle("active", on);
+    const tr = state.subtitleTracks.find(function (t) { return t.id === state.activeSubtitleId; });
+    els.ccBtn.title = on ? ("زیرنویس: " + (tr ? tr.label : "")) : "زیرنویس (خاموش)";
+  }
+  function cycleSubtitle() {
+    if (!state.subtitleTracks.length) { setStatus("هنوز زیرنویسی اضافه نشده است."); return; }
+    let idx = state.subtitleTracks.findIndex(function (t) { return t.id === state.activeSubtitleId; });
+    idx = (idx + 1) % (state.subtitleTracks.length + 1); // آخرین مرحله = خاموش
+    const next = (idx >= state.subtitleTracks.length) ? null : state.subtitleTracks[idx];
+    state.activeSubtitleId = next ? next.id : null;
+    state.subtitles.setActive(state.activeSubtitleId);
+    els.subtitleSelect.value = state.activeSubtitleId || "";
+    updateCcBtn();
+    if (next) setStatus("زیرنویس: " + next.label);
+    else setStatus("زیرنویس خاموش شد.");
+  }
+
   function applySubtitleSettings() {
     const opacity = parseFloat(els.subBgOpacity.value) || 0.55;
     const hex = els.subBgColor.value || "#000000";
@@ -204,12 +226,15 @@
       }
       const track = { id: Utils.uid(), label: label || "زیرنویس", cues: parsed.cues, format: parsed.format };
       state.subtitleTracks.push(track);
+      // مهم: تراک باید به مدیر زیرنویس هم داده شود، وگرنه لایه روی ویدیو هیچ‌وقت چیزی نشان نمی‌دهد
+      state.subtitles.addTrack(track);
       if (!state.activeSubtitleId) {
         state.activeSubtitleId = track.id;
         state.subtitles.setActive(track.id);
       }
       refreshSubtitleSelect();
       els.subtitleSelect.value = state.activeSubtitleId || "";
+      updateCcBtn();
       setStatus("زیرنویس اضافه شد: " + track.label + " (" + track.cues.length + " خط)");
     } catch (e) {
       showError("خطا در بارگذاری زیرنویس: " + (e && e.message ? e.message : e));
@@ -590,19 +615,23 @@
       if (!id) return;
       const idx = state.subtitleTracks.findIndex(t => t.id === id);
       if (idx !== -1) state.subtitleTracks.splice(idx, 1);
+      state.subtitles.removeTrack(id);
       if (state.activeSubtitleId === id) {
         state.activeSubtitleId = null;
         state.subtitles.setActive(null);
       }
       refreshSubtitleSelect();
+      updateCcBtn();
       setStatus("زیرنویس حذف شد.");
     });
     els.subtitleSelect.addEventListener("change", function () {
       const id = els.subtitleSelect.value || null;
       state.activeSubtitleId = id;
       state.subtitles.setActive(id);
+      updateCcBtn();
       if (id) setStatus("زیرنویس انتخاب شد.");
     });
+    if (els.ccBtn) els.ccBtn.addEventListener("click", cycleSubtitle);
 
     // subtitle settings live
     [els.subFontSize, els.subColor, els.subBgColor, els.subBgOpacity, els.subPosition, els.subDelay].forEach(function (el) {
@@ -612,7 +641,7 @@
     applySubtitleSettings();
 
     // init settings defaults
-    els.subFontSize.value = "1.1";
+    els.subFontSize.value = "1.5";
     els.subColor.value = "#ffffff";
     els.subBgColor.value = "#000000";
     els.subBgOpacity.value = "0.55";

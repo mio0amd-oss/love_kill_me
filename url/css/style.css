@@ -237,6 +237,36 @@ select { min-width: 120px; }
 }
 .subtitle-text.hidden { display: none; }
 
+/* دکمه CC در ردیف کنترل‌ها */
+#ccBtn {
+  font-size: .95rem;
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+
+/* اعلان پیام چت در فول‌اسکرین: بالا راست، فونت کوچک */
+.chat-toast {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 8;
+  max-width: 72%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .72);
+  color: #fff;
+  font-size: .82rem;
+  line-height: 1.5;
+  text-align: right;
+  direction: rtl;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-toast.hidden { display: none; }
+.chat-toast b { color: #ffd166; font-weight: 700; }
+
 .controls {
   position: absolute;
   left: 0; right: 0; bottom: 0;

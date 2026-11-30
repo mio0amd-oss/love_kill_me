@@ -185,7 +185,7 @@
     this.activeId = null;
     this.delay = 0;
     this.settings = {
-      fontSize: 1.1,
+      fontSize: 1.5,
       color: "#ffffff",
       bg: "rgba(0,0,0,0.55)",
       position: "bottom"

@@ -1,14 +1,13 @@
-// اتاق گفتگو — همتا‌به‌همتا (بدون سرور)
+// اتاق گفتگو — سروری (MQTT روی WebSocket)
 //
-// چرا PeerJS: گیتهاب‌پیجز فقط فایل استاتیک سرو می‌کند و نمی‌تواند
-// سرور Socket.IO اجرا کند؛ localhost هم فقط روی همان دستگاه در دسترس
-// است. پس اتاق‌ها مستقیم بین مرورگرها وصل می‌شوند: سیگنالینگ اولیه
-// را سرویس عمومی رایگان PeerJS (0.peerjs.com) انجام می‌دهد و بعد
-// پیام‌ها و همگام‌سازی ویدیو مستقیم بین اعضا ردوبدل می‌شود.
-// شناسه اتاق از نام اتاق ساخته می‌شود (قطعی و یکتا)؛ هرکس نام اتاق
-// را بداند می‌تواند با همان صفحه (روی گیتهاب‌پیجز) به آن بپیوندد.
-// میزبان، همان مرورگری است که اتاق را ساخته؛ اگر میزبان برود اتاق
-// بسته می‌شود و هرکس می‌تواند با همان نام دوباره آن را بسازد.
+// چرا MQTT: گیتهاب‌پیجز فقط فایل استاتیک سرو می‌کند و نمی‌تواند سرور
+// اجرا کند؛ و PeerJS هم روی گوشی‌ها جواب نداد (با لینک دعوت هم نمی‌شد
+// وارد اتاق شد). پس اتاق‌ها از یک بروکر عمومی MQTT روی WebSocket امن
+// استفاده می‌کنند: پیام‌ها، اعضا و همگام‌سازی ویدیو از سرور رد می‌شود،
+// بدون اینکه سرورِ خودمان لازم باشد. اتاق با پیام‌های retained روی
+// بروکر زنده می‌ماند؛ حتی اگر سازنده‌اش آفلاین شود، بقیه می‌توانند
+// ادامه دهند و میزبان جدید از بین اعضا انتخاب می‌شود. آخرین نفری که
+// اتاق را ترک کند، اتاق را کامل پاک می‌کند.
 (function () {
   "use strict";
 
@@ -44,17 +43,27 @@
   };
 
   const state = {
-    peer: null,          // PeerJS peer خودم
-    myPeerId: null,
+    client: null,          // Paho MQTT client
+    brokerIdx: 0,
+    connecting: false,
+    myClientId: null,
     isHost: false,
-    hostConn: null,      // (عضو) اتصال به میزبان
-    members: new Map(),  // (میزبان) peerId -> {name, muted, conn}
-    conns: new Map(),    // (میزبان) peerId -> DataConnection
-    currentRoom: null,   // {id, name, type, hostId, hostName, isHost, _password}
+    amMuted: false,
+    hostId: null,          // شناسه میزبان فعلی اتاق
+    currentRoom: null,     // {name, type, hostName, isHost, _password}
+    members: new Map(),    // clientId -> {id, name, at, muted}
     messages: [],
+    seenMsgIds: new Set(),
+    myMsgIds: [],          // شناسه پیام‌های retained شناخته‌شده (برای پاک‌سازی اتاق)
     userName: "کاربر",
     applyingRemoteSync: false,
-    joinTimer: null
+    lastSyncTs: 0,
+    loadingHistory: false,
+    loadingTimer: null,
+    joinWait: null,        // {name, type, password, asCreate, gotInfo, info, timer, joinTimer}
+    heartbeatTimer: null,
+    pruneTimer: null,
+    roomBase: null         // پیشوند تاپیک اتاق فعلی
   };
 
   const MAX_MESSAGES = 200;
@@ -62,11 +71,21 @@
   const MAX_NAME_LEN = 30;
   const RATE_WINDOW_MS = 10000;
   const RATE_MAX = 6;
-  const rateBuckets = new Map(); // peerId -> timestamps[]
+  const rateBuckets = new Map(); // clientId -> timestamps[]
+
+  const BROKERS = [
+    { host: "broker.emqx.io", port: 8084, path: "/mqtt" },
+    { host: "broker.hivemq.com", port: 8884, path: "/mqtt" }
+  ];
+  const TOPIC_ROOT = "urlplayer/v1/rooms/";
+  const HEARTBEAT_MS = 25000;
+  const PRUNE_AFTER_MS = 90000;
+
+  let toastTimer = null;
 
   function setStatus(msg) { if (els.roomStatus) els.roomStatus.textContent = msg || ""; }
 
-  // ---------- شناسه قطعی اتاق از روی نام ----------
+  // ---------- شناسه قطعی اتاق از روی نام (برای تاپیک MQTT) ----------
   function hashName(str) {
     let h1 = 0x811c9dc5, h2 = 0x01000193;
     const s = String(str).trim().toLowerCase();
@@ -77,7 +96,7 @@
     }
     return (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).slice(0, 10);
   }
-  function roomPeerId(name) { return "urlplayer-r-" + hashName(name); }
+  function topicBase(name) { return TOPIC_ROOT + hashName(name); }
 
   function sanitizeName(n) {
     n = (n == null ? "" : String(n)).trim().replace(/[\r\n]/g, " ");
@@ -91,17 +110,17 @@
   function newId() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   }
-  function rateOk(peerId) {
-    const arr = rateBuckets.get(peerId) || [];
+  function rateOk(clientId) {
+    const arr = rateBuckets.get(clientId) || [];
     const cutoff = Date.now() - RATE_WINDOW_MS;
     const recent = arr.filter(t => t > cutoff);
-    if (recent.length >= RATE_MAX) { rateBuckets.set(peerId, recent); return false; }
+    if (recent.length >= RATE_MAX) { rateBuckets.set(clientId, recent); return false; }
     recent.push(Date.now());
-    rateBuckets.set(peerId, recent);
+    rateBuckets.set(clientId, recent);
     return true;
   }
 
-  // ---------- اتاق‌های اخیر (جای فهرست عمومی سرور) ----------
+  // ---------- اتاق‌های اخیر ----------
   function getRecentRooms() {
     try { return JSON.parse(localStorage.getItem("urlplayer:recentRooms") || "[]"); } catch (e) { return []; }
   }
@@ -140,18 +159,16 @@
 
   // ---------- رندر اتاق و پیام‌ها ----------
   function memberList() {
-    return Array.from(state.members.entries()).map(([peerId, m]) => ({
-      peerId: peerId,
-      name: m.name,
-      isHost: peerId === state.myPeerId,
-      muted: !!m.muted
-    }));
+    const list = Array.from(state.members.values()).map(function (m) {
+      return { peerId: m.id, name: m.name, isHost: m.id === state.hostId, muted: !!m.muted };
+    });
+    list.sort(function (a, b) { return (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0); });
+    return list;
   }
   function renderMembers() {
     if (!els.membersList) return;
     els.membersList.innerHTML = "";
-    const list = state.isHost ? memberList() : (state.membersListCache || []);
-    list.forEach(function (m) {
+    memberList().forEach(function (m) {
       const div = document.createElement("div");
       div.className = "member-item" + (m.isHost ? " host" : "") + (m.muted ? " muted" : "");
       let actions = "";
@@ -178,8 +195,13 @@
     if (!state.currentRoom) return;
     if (els.currentRoomName) els.currentRoomName.textContent = state.currentRoom.name;
     if (els.currentRoomType) els.currentRoomType.textContent = state.currentRoom.type === "private" ? "خصوصی" : "عمومی";
-    if (els.currentRoomHost) els.currentRoomHost.textContent = state.currentRoom.hostName || "";
-    if (els.currentRoomCount) els.currentRoomCount.textContent = state.isHost ? state.members.size : (state.membersListCache || []).length;
+    let hostName = state.currentRoom.hostName || "";
+    if (state.hostId) {
+      const h = state.members.get(state.hostId);
+      if (h) hostName = h.name;
+    }
+    if (els.currentRoomHost) els.currentRoomHost.textContent = hostName;
+    if (els.currentRoomCount) els.currentRoomCount.textContent = state.members.size;
     if (els.inviteLink) els.inviteLink.value = window.location.origin + window.location.pathname + "?room=" + encodeURIComponent(state.currentRoom.name);
     if (els.hostControls) els.hostControls.style.display = state.currentRoom.isHost ? "" : "none";
   }
@@ -196,7 +218,7 @@
   function appendMessage(msg) {
     if (!els.chatMessages) return;
     const div = document.createElement("div");
-    div.className = "chat-msg" + (msg.system ? " system" : "") + (msg.senderId === state.myPeerId ? " mine" : "");
+    div.className = "chat-msg" + (msg.system ? " system" : "") + (msg.senderId === state.myClientId ? " mine" : "");
     div.setAttribute("data-msg-id", msg.id);
     const time = new Date(msg.timestamp).toLocaleTimeString("fa-IR");
     let html = "";
@@ -204,7 +226,7 @@
       html += '<div class="msg-meta"><span class="msg-name">' + Utils.escapeHtml(msg.senderName) + '</span><span class="msg-time">' + time + '</span></div>';
     }
     html += '<div class="msg-text">' + Utils.escapeHtml(msg.text) + '</div>';
-    if (state.currentRoom && state.currentRoom.isHost && !msg.system && msg.senderId !== state.myPeerId) {
+    if (state.currentRoom && state.currentRoom.isHost && !msg.system && msg.senderId !== state.myClientId) {
       html += '<div class="msg-actions"><button class="btn small ghost" data-del="' + msg.id + '">حذف</button></div>';
     }
     div.innerHTML = html;
@@ -227,58 +249,378 @@
     if (state.messages.length > MAX_MESSAGES) state.messages.shift();
   }
 
-  // ---------- ابزار Peer ----------
-  function peerReady() {
-    if (typeof Peer === "undefined") {
-      setStatus("کتابخانه PeerJS بارگذاری نشده است؛ صفحه را تازه کنید.");
+  // ---------- اعلان پیام در فول‌اسکرین (بالا راست، فونت کوچک) ----------
+  function showChatToast(name, text) {
+    const toast = document.getElementById("chatToast");
+    if (!toast) return;
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!isFs) return;
+    toast.innerHTML = "<b>" + Utils.escapeHtml(name) + ":</b> " + Utils.escapeHtml(String(text).slice(0, 80));
+    toast.classList.remove("hidden");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.add("hidden"); }, 5000);
+  }
+
+  // ---------- ابزار MQTT ----------
+  function mqttReady() {
+    if (typeof Paho === "undefined" || !Paho.MQTT || !Paho.MQTT.Client) {
+      setStatus("کتابخانه MQTT بارگذاری نشده است؛ صفحه را تازه کنید.");
       return false;
     }
     return true;
   }
-  function destroyPeer() {
-    if (state.joinTimer) { clearTimeout(state.joinTimer); state.joinTimer = null; }
-    try { if (state.hostConn) state.hostConn.close(); } catch (e) {}
-    state.hostConn = null;
+  function newClientId() {
+    return "urlp-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  function publish(topic, obj, retained, qos) {
+    if (!state.client || !state.client.isConnected()) return false;
     try {
-      state.conns.forEach(function (c) { try { c.close(); } catch (e) {} });
-    } catch (e) {}
-    state.conns.clear();
-    state.members.clear();
-    try { if (state.peer) state.peer.destroy(); } catch (e) {}
-    state.peer = null;
-    state.myPeerId = null;
+      const msg = new Paho.MQTT.Message(obj == null ? "" : JSON.stringify(obj));
+      msg.destinationName = topic;
+      msg.qos = (qos == null ? (retained ? 1 : 0) : qos);
+      msg.retained = !!retained;
+      state.client.send(msg);
+      return true;
+    } catch (e) { return false; }
   }
-  function resetRoomState() {
-    state.currentRoom = null;
-    state.isHost = false;
-    state.messages = [];
-    state.membersListCache = [];
-    hideCurrentRoom();
-  }
+  function clearRetained(topic) { publish(topic, null, true, 1); }
 
-  // ---------- میزبان ----------
-  function broadcast(data, exceptPeerId) {
-    state.conns.forEach(function (conn, peerId) {
-      if (peerId === exceptPeerId) return;
-      try { if (conn.open) conn.send(data); } catch (e) {}
+  function connectToBroker(onReady, onFail) {
+    if (!mqttReady()) { if (onFail) onFail(); return; }
+    if (state.client && state.client.isConnected()) { if (onReady) onReady(); return; }
+    if (state.connecting) return;
+    state.connecting = true;
+    state.brokerIdx = 0;
+    tryNextBroker(onReady, onFail);
+  }
+  function tryNextBroker(onReady, onFail) {
+    if (state.brokerIdx >= BROKERS.length) {
+      state.connecting = false;
+      setStatus("ارتباط با سرور اتاق‌ها برقرار نشد. اینترنت را چک کنید و دوباره تلاش کنید.");
+      if (onFail) onFail();
+      return;
+    }
+    const b = BROKERS[state.brokerIdx];
+    setStatus("در حال اتصال به سرور اتاق‌ها (" + b.host + ")...");
+    let client;
+    try {
+      state.myClientId = newClientId();
+      client = new Paho.MQTT.Client(b.host, b.port, b.path, state.myClientId);
+    } catch (e) {
+      state.brokerIdx++;
+      tryNextBroker(onReady, onFail);
+      return;
+    }
+    state.client = client;
+    client.onConnectionLost = function () {
+      state.connecting = false;
+      if (state.currentRoom) setStatus("اتصال به سرور قطع شد؛ در حال تلاش دوباره...");
+    };
+    client.onMessageArrived = onMqttMessage;
+    client.onConnected = function () {
+      // وصل دوباره: حضور و ادعای میزبانی را تازه کن (اشتراک‌ها را Paho خودش برمی‌گرداند)
+      if (state.currentRoom) {
+        publishMyPresence();
+        if (state.isHost) publishHostClaim();
+      }
+    };
+    client.connect({
+      useSSL: true,
+      timeout: 10,
+      keepAliveInterval: 30,
+      reconnect: true,
+      onSuccess: function () {
+        state.connecting = false;
+        if (onReady) onReady();
+      },
+      onFailure: function () {
+        state.brokerIdx++;
+        tryNextBroker(onReady, onFail);
+      }
     });
   }
-  function broadcastMembers() {
-    const list = memberList();
-    broadcast({ type: "members", members: list });
-    state.membersListCache = list;
-    renderMembers();
-    updateRoomHeader();
+  function disconnectClient() {
+    stopHeartbeat();
+    if (state.loadingTimer) { clearTimeout(state.loadingTimer); state.loadingTimer = null; }
+    if (state.joinWait) {
+      if (state.joinWait.timer) clearTimeout(state.joinWait.timer);
+      if (state.joinWait.joinTimer) clearTimeout(state.joinWait.joinTimer);
+      state.joinWait = null;
+    }
+    try { if (state.client) state.client.disconnect(); } catch (e) {}
+    state.client = null;
+    state.connecting = false;
+    state.roomBase = null;
   }
-  function hostSay(text) {
-    const msg = { id: newId(), system: true, senderName: "سیستم", text: text, timestamp: Date.now() };
+  function subscribeAll(base) {
+    const c = state.client;
+    if (!c || !c.isConnected()) return;
+    [base + "/info", base + "/host", base + "/members/+", base + "/chat/+",
+     base + "/control", base + "/joinreq", base + "/joinres/" + state.myClientId,
+     base + "/sync"].forEach(function (f) {
+      try { c.subscribe(f, { qos: 1 }); } catch (e) {}
+    });
+  }
+
+  // ---------- مسیریاب پیام‌های MQTT ----------
+  function onMqttMessage(message) {
+    const topic = message.destinationName || "";
+    const base = state.roomBase;
+    if (!base || topic.indexOf(base) !== 0) return;
+    const rest = topic.slice(base.length + 1);
+    let data = null;
+    const raw = message.payloadString;
+    if (raw) { try { data = JSON.parse(raw); } catch (e) { data = null; } }
+    if (rest === "info") return onInfo(data);
+    if (rest === "host") return onHost(data);
+    if (rest.indexOf("members/") === 0) return onMember(rest.slice(8), data);
+    if (rest.indexOf("chat/") === 0) return onChat(rest.slice(5), data);
+    if (rest === "control") return onControl(data);
+    if (rest === "joinreq") return onJoinReq(data);
+    if (rest.indexOf("joinres/") === 0) return onJoinRes(data);
+    if (rest === "sync") return onSync(data);
+  }
+
+  function onInfo(data) {
+    if (!state.joinWait) return;
+    if (data && data.name) {
+      state.joinWait.gotInfo = true;
+      if (state.joinWait.timer) { clearTimeout(state.joinWait.timer); state.joinWait.timer = null; }
+      state.joinWait.info = data;
+      proceedAfterInfo();
+    }
+  }
+  function proceedAfterInfo() {
+    const w = state.joinWait;
+    if (!w || !w.info) return;
+    if (w.asCreate) {
+      setStatus("اتاق «" + w.name + "» از قبل وجود دارد؛ به آن می‌پیوندم...");
+      finishJoin(w.name, w.info.type, w.password);
+    } else {
+      finishJoin(w.name, w.info.type, w.password);
+    }
+  }
+  function finishJoin(name, type, password) {
+    const w = state.joinWait;
+    if (type === "private") {
+      setStatus("اتاق خصوصی است؛ در حال بررسی رمز...");
+      publish(state.roomBase + "/joinreq", { clientId: state.myClientId, name: state.userName, pw: password || "" }, false, 0);
+      if (w) {
+        w.joinTimer = setTimeout(function () {
+          setStatus("میزبان اتاق پاسخ نداد. شاید میزبان آفلاین است؛ دوباره تلاش کنید.");
+          cleanupJoin();
+        }, 10000);
+      }
+      return;
+    }
+    enterRoom(name, type, false, password);
+  }
+  function onJoinRes(data) {
+    const w = state.joinWait;
+    if (!w || !w.joinTimer) return;
+    clearTimeout(w.joinTimer); w.joinTimer = null;
+    if (data && data.ok) {
+      enterRoom(w.name, (w.info && w.info.type) || "private", false, w.password);
+    } else {
+      setStatus((data && data.reason) || "پیوستن ناموفق بود.");
+      cleanupJoin();
+    }
+  }
+  function onJoinReq(data) {
+    if (!state.isHost || !state.currentRoom || !data || !data.clientId) return;
+    const ok = state.currentRoom.type !== "private" || (data.pw || "") === (state.currentRoom._password || "");
+    publish(state.roomBase + "/joinres/" + data.clientId, { ok: ok, reason: ok ? "" : "رمز عبور اشتباه است یا دسترسی ندارید." }, false, 0);
+  }
+
+  function onHost(data) {
+    if (data && data.id) {
+      const wasHost = state.isHost;
+      state.hostId = data.id;
+      state.isHost = (data.id === state.myClientId);
+      if (state.currentRoom) {
+        state.currentRoom.isHost = state.isHost;
+        state.currentRoom.hostName = data.name || state.currentRoom.hostName;
+        updateRoomHeader();
+        renderMembers();
+        if (state.isHost && !wasHost) setStatus("شما میزبان اتاق شدید.");
+      }
+    } else {
+      state.hostId = null;
+      if (state.isHost) state.isHost = false;
+      if (state.currentRoom) {
+        state.currentRoom.isHost = false;
+        updateRoomHeader();
+        renderMembers();
+        maybeClaimHost();
+      }
+    }
+  }
+  function publishHostClaim() {
+    if (!state.currentRoom || !state.roomBase) return;
+    publish(state.roomBase + "/host", { id: state.myClientId, name: state.userName }, true, 1);
+    state.hostId = state.myClientId;
+    state.isHost = true;
+    state.currentRoom.isHost = true;
+    state.currentRoom.hostName = state.userName;
+    updateRoomHeader();
+    renderMembers();
+  }
+  function maybeClaimHost() {
+    if (!state.currentRoom || state.isHost) return;
+    let oldest = null;
+    state.members.forEach(function (m) {
+      if (!oldest || m.at < oldest.at) oldest = m;
+    });
+    if (!oldest || oldest.id !== state.myClientId) return;
+    setTimeout(function () {
+      if (!state.currentRoom || state.isHost || state.hostId) return;
+      publishHostClaim();
+      setStatus("میزبان قبلی رفت؛ شما میزبان اتاق شدید.");
+    }, 600 + Math.random() * 900);
+  }
+
+  function onMember(clientId, data) {
+    if (!data) {
+      const was = state.members.get(clientId);
+      state.members.delete(clientId);
+      if (was && state.currentRoom) { renderMembers(); updateRoomHeader(); }
+      if (clientId === state.hostId) {
+        state.hostId = null;
+        if (state.currentRoom) maybeClaimHost();
+      }
+      return;
+    }
+    const isNew = !state.members.has(clientId);
+    state.members.set(clientId, { id: clientId, name: data.name || "کاربر", at: data.at || Date.now(), muted: !!data.muted });
+    if (state.currentRoom) { renderMembers(); updateRoomHeader(); }
+    if (isNew && state.isHost && clientId !== state.myClientId) {
+      hostSay(data.name + " به اتاق پیوست.");
+      const video = document.getElementById("video");
+      if (video && video.currentSrc) sendLocalSync(video.paused ? "pause" : "play");
+    }
+  }
+
+  function onChat(msgId, data) {
+    if (!data) {
+      const m = state.messages.find(function (x) { return x.id === msgId; });
+      if (m) { m.deleted = true; m.text = "پیام توسط میزبان حذف شد."; }
+      const el = document.querySelector('[data-msg-id="' + msgId + '"] .msg-text');
+      if (el) el.textContent = "پیام توسط میزبان حذف شد.";
+      return;
+    }
+    if (!data.id || state.seenMsgIds.has(data.id)) return;
+    state.seenMsgIds.add(data.id);
+    if (state.myMsgIds.indexOf(data.id) === -1) state.myMsgIds.push(data.id);
+    if (state.myMsgIds.length > MAX_MESSAGES * 2) state.myMsgIds = state.myMsgIds.slice(-MAX_MESSAGES);
+    const msg = { id: data.id, senderId: data.senderId, senderName: data.senderName || "کاربر", text: String(data.text || ""), timestamp: data.ts || Date.now(), system: !!data.system, deleted: false };
     pushHistory(msg);
-    broadcast({ type: "chat-new", msg: msg });
+    if (state.loadingHistory) return;
     appendMessage(msg);
+    if (!msg.system && msg.senderId !== state.myClientId) showChatToast(msg.senderName, msg.text);
+  }
+
+  function onControl(data) {
+    if (!data || !data.type) return;
+    if (data.type === "del") {
+      const m = state.messages.find(function (x) { return x.id === data.id; });
+      if (m) { m.deleted = true; m.text = "پیام توسط میزبان حذف شد."; }
+      const el = document.querySelector('[data-msg-id="' + data.id + '"] .msg-text');
+      if (el) el.textContent = "پیام توسط میزبان حذف شد.";
+    } else if (data.type === "mute") {
+      const m = state.members.get(data.target);
+      if (m) m.muted = !!data.muted;
+      if (data.target === state.myClientId) {
+        state.amMuted = !!data.muted;
+        setStatus(state.amMuted ? "میزبان شما را بی‌صدا کرد." : "میزبان دوباره شما را فعال کرد.");
+        publishMyPresence();
+      }
+      renderMembers();
+    } else if (data.type === "kick") {
+      if (data.target === state.myClientId) {
+        appendSystem(data.reason || "از اتاق حذف شدید.");
+        setStatus(data.reason || "از اتاق حذف شدید.");
+        leaveRoom(true);
+      } else {
+        state.members.delete(data.target);
+        renderMembers(); updateRoomHeader();
+      }
+    }
+  }
+
+  function onSync(data) {
+    if (!data || !data.senderId || data.senderId === state.myClientId) return;
+    if (state.hostId && data.senderId !== state.hostId) return;
+    if (data.ts && data.ts <= state.lastSyncTs) return;
+    state.lastSyncTs = data.ts || Date.now();
+    applyRemoteSync(data.action, data.time || 0);
+  }
+
+  // ---------- حضور (heartbeat + هرس اعضایی که رفتند) ----------
+  function publishMyPresence() {
+    if (!state.currentRoom || !state.roomBase) return;
+    publish(state.roomBase + "/members/" + state.myClientId,
+      { id: state.myClientId, name: state.userName, at: Date.now(), muted: !!state.amMuted }, true, 1);
+  }
+  function startHeartbeat() {
+    stopHeartbeat();
+    state.heartbeatTimer = setInterval(function () {
+      if (!state.currentRoom) return;
+      publishMyPresence();
+    }, HEARTBEAT_MS);
+    state.pruneTimer = setInterval(function () {
+      if (!state.currentRoom) return;
+      const now = Date.now();
+      let changed = false;
+      let hostGone = false;
+      state.members.forEach(function (m, id) {
+        if (id !== state.myClientId && now - m.at > PRUNE_AFTER_MS) {
+          state.members.delete(id);
+          changed = true;
+          if (id === state.hostId) { state.hostId = null; hostGone = true; }
+        }
+      });
+      if (changed) { renderMembers(); updateRoomHeader(); }
+      if (hostGone) maybeClaimHost();
+    }, 20000);
+  }
+  function stopHeartbeat() {
+    if (state.heartbeatTimer) { clearInterval(state.heartbeatTimer); state.heartbeatTimer = null; }
+    if (state.pruneTimer) { clearInterval(state.pruneTimer); state.pruneTimer = null; }
+  }
+
+  // ---------- ساخت / پیوستن / ورود ----------
+  function enterRoom(name, type, asHost, password) {
+    state.joinWait = null;
+    state.currentRoom = { name: name, type: type, hostName: asHost ? state.userName : "", isHost: asHost, _password: password || "" };
+    state.isHost = asHost;
+    publishMyPresence();
+    state.loadingHistory = true;
+    if (state.loadingTimer) clearTimeout(state.loadingTimer);
+    state.loadingTimer = setTimeout(function () {
+      state.loadingHistory = false;
+      state.messages.sort(function (a, b) { return a.timestamp - b.timestamp; });
+      renderMessages(true);
+      // اگر اتاق میزبانی ندارد (مثلاً اطلاعات قدیمی مانده)، قدیمی‌ترین عضو میزبان می‌شود
+      if (!state.hostId) maybeClaimHost();
+    }, 1500);
+    renderCurrentRoom();
+    renderMembers();
+    renderMessages(true);
+    rememberRoom(name, type);
+    renderRecentRooms();
+    setStatus(asHost ? ("اتاق «" + name + "» ساخته شد. شما میزبان هستید.") : ("به اتاق «" + name + "» پیوستید."));
+    if (asHost) appendSystem(state.userName + " اتاق را ایجاد کرد.");
+    if (window.collapseSubtitleCard) { try { window.collapseSubtitleCard(); } catch (e) {} }
+    if (els.roomsCard) { try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
+    startHeartbeat();
+  }
+  function cleanupJoin() {
+    disconnectClient();
+    resetRoomState();
   }
 
   function createRoom() {
-    if (!peerReady()) return;
+    if (!mqttReady()) return;
     const name = (els.roomName && els.roomName.value.trim()) ? els.roomName.value.trim() : "اتاق جدید";
     const type = (els.roomType && els.roomType.value) || "public";
     const password = (els.roomPassword && els.roomPassword.value) ? els.roomPassword.value : "";
@@ -286,294 +628,160 @@
     state.userName = sanitizeName(els.userName ? els.userName.value : state.userName);
     if (els.userName) els.userName.value = state.userName;
     if (state.currentRoom) leaveRoom(true);
-    destroyPeer();
+    disconnectClient();
     setStatus("در حال ایجاد اتاق «" + name + "»...");
-    const id = roomPeerId(name);
-    let peer;
-    try { peer = new Peer(id); } catch (e) { setStatus("ایجاد اتاق ناموفق بود."); return; }
-    state.peer = peer;
-    peer.on("open", function (pid) {
-      state.myPeerId = pid;
-      state.isHost = true;
-      state.currentRoom = { id: id, name: name, type: type, hostId: pid, hostName: state.userName, isHost: true, _password: password };
-      state.members.set(pid, { name: state.userName, muted: false, conn: null });
-      state.messages = [];
-      renderCurrentRoom();
-      renderMembers();
-      renderMessages(true);
-      rememberRoom(name, type);
-      renderRecentRooms();
-      setStatus("اتاق «" + name + "» ساخته شد. شما میزبان هستید.");
-      hostSay(state.userName + " اتاق را ایجاد کرد.");
-      if (window.collapseSubtitleCard) { try { window.collapseSubtitleCard(); } catch (e) {} }
-      if (els.roomsCard) { try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
-    });
-    peer.on("connection", function (conn) { handleIncomingConnection(conn); });
-    peer.on("error", function (err) {
-      if (err && err.type === "unavailable-id") {
-        // اتاق از قبل وجود دارد؛ به‌جای ساختن، به آن بپیوند
-        setStatus("اتاق «" + name + "» از قبل وجود دارد؛ به آن می‌پیوندم...");
-        destroyPeer();
-        joinRoomByName(name, password, type);
-      } else if (err && (err.type === "network" || err.type === "server-error" || err.type === "socket-error")) {
-        setStatus("ارتباط با شبکه همتا برقرار نشد. اینترنت را چک کنید و دوباره تلاش کنید.");
-      }
+    connectToBroker(function () {
+      const base = topicBase(name);
+      state.roomBase = base;
+      subscribeAll(base);
+      state.joinWait = { name: name, type: type, password: password, asCreate: true, gotInfo: false, info: null, timer: null, joinTimer: null };
+      state.joinWait.timer = setTimeout(function () {
+        const w = state.joinWait;
+        if (!w || w.gotInfo) return;
+        state.joinWait = null;
+        publish(base + "/info", { name: name, type: type, hostId: state.myClientId, createdAt: Date.now() }, true, 1);
+        publishHostClaim();
+        enterRoom(name, type, true, password);
+      }, 1800);
     });
   }
 
-  function handleIncomingConnection(conn) {
-    let helloTimer = setTimeout(function () { try { conn.close(); } catch (e) {} }, 15000);
-    conn.on("data", function (data) {
-      if (!data || typeof data !== "object") return;
-      if (data.type === "hello") {
-        clearTimeout(helloTimer);
-        const memberName = sanitizeName(data.name);
-        const room = state.currentRoom;
-        if (!room || !state.isHost) { try { conn.close(); } catch (e) {} return; }
-        if (room.type === "private" && (data.password || "") !== (room._password || "")) {
-          try { conn.send({ type: "join-denied", error: "رمز عبور اشتباه است یا دسترسی ندارید." }); } catch (e) {}
-          setTimeout(function () { try { conn.close(); } catch (e) {} }, 300);
-          return;
-        }
-        const peerId = conn.peer;
-        state.members.set(peerId, { name: memberName, muted: false, conn: conn });
-        state.conns.set(peerId, conn);
-        const video = document.getElementById("video");
-        try {
-          conn.send({
-            type: "joined",
-            room: { id: room.id, name: room.name, type: room.type, hostId: state.myPeerId, hostName: state.userName },
-            members: memberList(),
-            messages: state.messages.slice(-50),
-            isHost: false,
-            yourId: peerId,
-            video: video ? { time: video.currentTime || 0, paused: video.paused } : { time: 0, paused: true }
-          });
-        } catch (e) {}
-        broadcastMembers();
-        hostSay(memberName + " به اتاق پیوست.");
-        wireMemberConnection(conn, peerId);
-      } else if (data.type === "chat") {
-        const m = state.members.get(conn.peer);
-        if (!m) return;
-        if (m.muted) { try { conn.send({ type: "chat-error", error: "شما بی‌صدا (mute) شده‌اید." }); } catch (e) {} return; }
-        if (!rateOk(conn.peer)) { try { conn.send({ type: "chat-error", error: "پیام‌ها خیلی سریع ارسال می‌شوند. کمی صبر کنید." }); } catch (e) {} return; }
-        const text = sanitizeText(data.text);
-        if (!text) return;
-        const msg = { id: newId(), senderId: conn.peer, senderName: m.name, text: text, timestamp: Date.now(), deleted: false };
-        pushHistory(msg);
-        broadcast({ type: "chat-new", msg: msg });
-        appendMessage(msg);
-      } else if (data.type === "sync") {
-        // عضو پخش/توقف/جلو را عوض کرد؛ به بقیه برسان
-        broadcast({ type: "sync", action: data.action, time: data.time || 0, by: conn.peer }, conn.peer);
-      }
-    });
-    conn.on("close", function () {
-      clearTimeout(helloTimer);
-      memberDisconnected(conn.peer);
-    });
-    conn.on("error", function () { memberDisconnected(conn.peer); });
-  }
-
-  function wireMemberConnection(conn, peerId) {
-    // پیام‌های بعدی همان اتصال، در handleIncomingConnection خوانده می‌شوند؛
-    // اینجا فقط قطع شدن را جداگانه هم می‌گیریم تا اگر hello دیر رسید جا نماند
-    conn.on("close", function () { memberDisconnected(peerId); });
-  }
-
-  function memberDisconnected(peerId) {
-    if (!state.isHost) return;
-    const m = state.members.get(peerId);
-    if (!m) return;
-    state.members.delete(peerId);
-    state.conns.delete(peerId);
-    hostSay((m.name || "کاربر") + " از اتاق خارج شد.");
-    broadcastMembers();
-  }
-
-  function toggleMute(peerId) {
-    if (!state.isHost) return;
-    const m = state.members.get(peerId);
-    if (!m || peerId === state.myPeerId) return;
-    m.muted = !m.muted;
-    state.members.set(peerId, m);
-    try { const c = state.conns.get(peerId); if (c && c.open) c.send({ type: "muted", muted: m.muted }); } catch (e) {}
-    hostSay(m.name + (m.muted ? " بی‌صدا شد." : " دوباره فعال شد."));
-    broadcastMembers();
-  }
-  function kickMember(peerId) {
-    if (!state.isHost) return;
-    const m = state.members.get(peerId);
-    if (!m || peerId === state.myPeerId) return;
-    try { const c = state.conns.get(peerId); if (c && c.open) c.send({ type: "kicked", reason: "توسط میزبان از اتاق حذف شدید." }); } catch (e) {}
-    setTimeout(function () {
-      try { const c = state.conns.get(peerId); if (c) c.close(); } catch (e) {}
-      memberDisconnected(peerId);
-    }, 300);
-  }
-  function deleteMessage(messageId) {
-    if (!state.isHost) return;
-    const m = state.messages.find(x => x.id === messageId);
-    if (!m) return;
-    m.deleted = true;
-    m.text = "پیام توسط میزبان حذف شد.";
-    broadcast({ type: "chat-deleted", messageId: messageId, text: m.text });
-    const el = document.querySelector('[data-msg-id="' + messageId + '"] .msg-text');
-    if (el) el.textContent = m.text;
-  }
-
-  // ---------- عضو (پیوستن) ----------
   function joinRoomByName(name, password, typeHint) {
-    if (!peerReady()) return;
+    if (!mqttReady()) return;
     name = (name || "").trim();
     if (!name) { setStatus("نام اتاق را وارد کنید."); return; }
     state.userName = sanitizeName(els.userName ? els.userName.value : state.userName);
     if (els.userName) els.userName.value = state.userName;
     if (state.currentRoom) leaveRoom(true);
-    destroyPeer();
+    disconnectClient();
     setStatus("در حال پیوستن به اتاق «" + name + "»...");
-    const id = roomPeerId(name);
-    let peer;
-    try { peer = new Peer(); } catch (e) { setStatus("پیوستن ناموفق بود."); return; }
-    state.peer = peer;
-    let joined = false;
-    state.joinTimer = setTimeout(function () {
-      if (!joined) { setStatus("اتاق پاسخ نداد. شاید میزبان آفلاین است؛ دوباره تلاش کنید."); destroyPeer(); resetRoomState(); }
-    }, 15000);
-    peer.on("open", function (pid) {
-      state.myPeerId = pid;
-      let conn;
-      try { conn = peer.connect(id, { metadata: { name: state.userName }, reliable: true }); } catch (e) { setStatus("پیوستن ناموفق بود."); return; }
-      state.hostConn = conn;
-      conn.on("open", function () {
-        try { conn.send({ type: "hello", name: state.userName, password: password || "" }); } catch (e) {}
-      });
-      conn.on("data", function (data) {
-        if (!data || typeof data !== "object") return;
-        if (data.type === "joined") {
-          joined = true;
-          if (state.joinTimer) { clearTimeout(state.joinTimer); state.joinTimer = null; }
-          state.isHost = false;
-          state.currentRoom = { id: data.room.id, name: data.room.name, type: data.room.type, hostId: data.room.hostId, hostName: data.room.hostName, isHost: false };
-          state.myPeerId = data.yourId || state.myPeerId;
-          state.membersListCache = data.members || [];
-          state.messages = data.messages || [];
-          renderCurrentRoom();
-          renderMembers();
-          renderMessages(true);
-          rememberRoom(data.room.name, data.room.type);
-          renderRecentRooms();
-          setStatus("به اتاق «" + data.room.name + "» پیوستید.");
-          if (window.collapseSubtitleCard) { try { window.collapseSubtitleCard(); } catch (e) {} }
-          if (els.roomsCard) { try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
-          if (data.video) applyRemoteSync(data.video.paused ? "pause" : "play", data.video.time || 0);
-        } else if (data.type === "join-denied") {
-          setStatus(data.error || "پیوستن ناموفق بود.");
-          destroyPeer();
-          resetRoomState();
-        } else if (data.type === "members") {
-          state.membersListCache = data.members || [];
-          renderMembers();
-          updateRoomHeader();
-        } else if (data.type === "chat-new") {
-          pushHistory(data.msg);
-          appendMessage(data.msg);
-        } else if (data.type === "chat-deleted") {
-          const m = state.messages.find(x => x.id === data.messageId);
-          if (m) { m.deleted = true; m.text = data.text || "پیام حذف شد."; }
-          const el = document.querySelector('[data-msg-id="' + data.messageId + '"] .msg-text');
-          if (el) el.textContent = data.text || "پیام حذف شد.";
-        } else if (data.type === "muted") {
-          setStatus(data.muted ? "میزبان شما را بی‌صدا کرد." : "میزبان دوباره شما را فعال کرد.");
-        } else if (data.type === "kicked") {
-          appendSystem(data.reason || "از اتاق حذف شدید.");
-          setStatus(data.reason || "از اتاق حذف شدید.");
-          destroyPeer();
-          resetRoomState();
-        } else if (data.type === "host-left") {
-          appendSystem("میزبان اتاق را ترک کرد؛ اتاق بسته شد.");
-          setStatus("میزبان اتاق را ترک کرد؛ اتاق بسته شد.");
-          destroyPeer();
-          resetRoomState();
-        } else if (data.type === "sync") {
-          applyRemoteSync(data.action, data.time || 0);
-        } else if (data.type === "chat-error") {
-          setStatus(data.error || "ارسال ناموفق.");
-        }
-      });
-      conn.on("close", function () {
-        if (joined) {
-          setStatus("اتصال به اتاق قطع شد.");
-          destroyPeer();
-          resetRoomState();
-        }
-      });
-      conn.on("error", function () {
-        if (!joined) { setStatus("اتاق یافت نشد. شاید میزبان آفلاین است؛ یا نام اتاق را اشتباه نوشته‌اید."); destroyPeer(); resetRoomState(); }
-      });
-    });
-    peer.on("error", function (err) {
-      if (err && err.type === "peer-unavailable" && !joined) {
+    connectToBroker(function () {
+      const base = topicBase(name);
+      state.roomBase = base;
+      subscribeAll(base);
+      state.joinWait = { name: name, type: "public", password: password || "", asCreate: false, gotInfo: false, info: null, timer: null, joinTimer: null };
+      state.joinWait.timer = setTimeout(function () {
+        const w = state.joinWait;
+        if (!w || w.gotInfo) return;
         setStatus("اتاق «" + name + "» یافت نشد. اگر می‌خواهید آن را بسازید، روی «ایجاد اتاق» بزنید.");
-        destroyPeer();
-        resetRoomState();
-      } else if (err && (err.type === "network" || err.type === "server-error" || err.type === "socket-error")) {
-        if (!joined) { setStatus("ارتباط با شبکه همتا برقرار نشد. اینترنت را چک کنید و دوباره تلاش کنید."); destroyPeer(); resetRoomState(); }
-      }
+        cleanupJoin();
+      }, 5000);
     });
   }
 
   // ---------- خروج / حذف اتاق ----------
   function leaveRoom(silent) {
-    if (state.isHost && state.currentRoom) {
-      // میزبان که برود اتاق حذف می‌شود
-      try { broadcast({ type: "host-left" }); } catch (e) {}
-      setTimeout(function () { destroyPeer(); }, 200);
-      if (!silent) setStatus("اتاق «" + state.currentRoom.name + "» حذف شد.");
-    } else {
-      if (state.hostConn) { try { state.hostConn.close(); } catch (e) {} }
-      destroyPeer();
-      if (!silent) setStatus("از اتاق خارج شدید.");
+    const room = state.currentRoom;
+    if (!room) { resetRoomState(); return; }
+    const wasHost = state.isHost;
+    const membersCount = state.members.size;
+    const base = state.roomBase;
+    if (base) {
+      clearRetained(base + "/members/" + state.myClientId);
+      if (wasHost) clearRetained(base + "/host");
+      if (membersCount <= 1) {
+        clearRetained(base + "/info");
+        clearRetained(base + "/host");
+        state.myMsgIds.slice().forEach(function (id) { clearRetained(base + "/chat/" + id); });
+      }
+    }
+    disconnectClient();
+    if (!silent) {
+      if (membersCount <= 1) setStatus("اتاق «" + room.name + "» حذف شد.");
+      else setStatus("از اتاق خارج شدید.");
     }
     resetRoomState();
     renderRecentRooms();
   }
+  function resetRoomState() {
+    stopHeartbeat();
+    state.currentRoom = null;
+    state.isHost = false;
+    state.amMuted = false;
+    state.hostId = null;
+    state.messages = [];
+    state.seenMsgIds = new Set();
+    state.myMsgIds = [];
+    state.members.clear();
+    state.lastSyncTs = 0;
+    state.loadingHistory = false;
+    if (state.loadingTimer) { clearTimeout(state.loadingTimer); state.loadingTimer = null; }
+    hideCurrentRoom();
+  }
 
   // ---------- پیام ----------
+  function hostSay(text) {
+    const msg = { id: newId(), system: true, senderName: "سیستم", text: text, timestamp: Date.now() };
+    if (!state.seenMsgIds.has(msg.id)) {
+      state.seenMsgIds.add(msg.id);
+      pushHistory(msg);
+      appendMessage(msg);
+    }
+    if (state.roomBase) {
+      publish(state.roomBase + "/chat/" + msg.id,
+        { id: msg.id, senderId: state.myClientId, senderName: "سیستم", text: text, ts: msg.timestamp, system: true }, false, 0);
+    }
+  }
   function sendMessage() {
     if (!state.currentRoom) return;
     const text = (els.chatInput && els.chatInput.value) ? els.chatInput.value.trim() : "";
     if (!text) return;
     const clean = sanitizeText(text);
     if (!clean) return;
-    if (state.isHost) {
-      if (!rateOk(state.myPeerId)) { setStatus("پیام‌ها خیلی سریع ارسال می‌شوند. کمی صبر کنید."); return; }
-      const msg = { id: newId(), senderId: state.myPeerId, senderName: state.userName, text: clean, timestamp: Date.now(), deleted: false };
+    if (state.amMuted) { setStatus("شما بی‌صدا (mute) شده‌اید."); return; }
+    if (!rateOk(state.myClientId)) { setStatus("پیام‌ها خیلی سریع ارسال می‌شوند. کمی صبر کنید."); return; }
+    const msg = { id: newId(), senderId: state.myClientId, senderName: state.userName, text: clean, timestamp: Date.now(), deleted: false };
+    if (!state.seenMsgIds.has(msg.id)) {
+      state.seenMsgIds.add(msg.id);
+      state.myMsgIds.push(msg.id);
       pushHistory(msg);
-      broadcast({ type: "chat-new", msg: msg });
       appendMessage(msg);
-      if (els.chatInput) els.chatInput.value = "";
-    } else if (state.hostConn && state.hostConn.open) {
-      try {
-        state.hostConn.send({ type: "chat", text: clean });
-        if (els.chatInput) els.chatInput.value = "";
-      } catch (e) { setStatus("ارسال ناموفق."); }
-    } else {
-      setStatus("به اتاق متصل نیستید.");
     }
+    if (state.roomBase) {
+      publish(state.roomBase + "/chat/" + msg.id,
+        { id: msg.id, senderId: msg.senderId, senderName: msg.senderName, text: msg.text, ts: msg.timestamp }, true, 1);
+    }
+    if (els.chatInput) els.chatInput.value = "";
+  }
+
+  // ---------- مدیریت میزبان ----------
+  function toggleMute(peerId) {
+    if (!state.isHost) return;
+    const m = state.members.get(peerId);
+    if (!m || peerId === state.myClientId) return;
+    const muted = !m.muted;
+    publish(state.roomBase + "/control", { type: "mute", target: peerId, muted: muted }, false, 0);
+    m.muted = muted;
+    renderMembers();
+    hostSay(m.name + (muted ? " بی‌صدا شد." : " دوباره فعال شد."));
+  }
+  function kickMember(peerId) {
+    if (!state.isHost) return;
+    const m = state.members.get(peerId);
+    if (!m || peerId === state.myClientId) return;
+    publish(state.roomBase + "/control", { type: "kick", target: peerId, reason: "توسط میزبان از اتاق حذف شدید." }, false, 0);
+    clearRetained(state.roomBase + "/members/" + peerId);
+    state.members.delete(peerId);
+    renderMembers(); updateRoomHeader();
+  }
+  function deleteMessage(messageId) {
+    if (!state.isHost) return;
+    const m = state.messages.find(function (x) { return x.id === messageId; });
+    if (!m) return;
+    m.deleted = true;
+    m.text = "پیام توسط میزبان حذف شد.";
+    publish(state.roomBase + "/control", { type: "del", id: messageId }, false, 0);
+    clearRetained(state.roomBase + "/chat/" + messageId);
+    const el = document.querySelector('[data-msg-id="' + messageId + '"] .msg-text');
+    if (el) el.textContent = m.text;
   }
 
   // ---------- همگام‌سازی ویدیو ----------
   function sendLocalSync(action) {
-    if (!state.currentRoom) return;
+    if (!state.currentRoom || !state.roomBase) return;
     const video = document.getElementById("video");
     if (!video || !video.currentSrc) return;
-    const payload = { type: "sync", action: action, time: video.currentTime || 0 };
-    if (state.isHost) broadcast(payload);
-    else if (state.hostConn && state.hostConn.open) {
-      try { state.hostConn.send(payload); } catch (e) {}
-    }
+    publish(state.roomBase + "/sync", { senderId: state.myClientId, action: action, time: video.currentTime || 0, ts: Date.now() }, false, 0);
   }
   function applyRemoteSync(action, time) {
     const video = document.getElementById("video");
@@ -670,7 +878,7 @@
 
     renderRecentRooms();
     bindVideoSync();
-    setStatus("اتاق‌ها بدون سرور کار می‌کنند — کافی است همین صفحه را باز کنید.");
+    setStatus("اتاق‌ها روی سرور کار می‌کنند — نام اتاق را بنویسید یا از لینک دعوت استفاده کنید.");
 
     // پیوستن خودکار از لینک دعوت ?room=نام اتاق
     const params = new URLSearchParams(window.location.search);

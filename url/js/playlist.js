@@ -25,7 +25,6 @@
   var countdown = null;
 
   // ---------- کارت صف پخش ----------
-  var linkCard = playBtn.closest ? playBtn.closest("section") : null;
   var queueCard = document.createElement("section");
   queueCard.className = "card"; queueCard.id = "queueCard";
   queueCard.innerHTML =
@@ -35,7 +34,8 @@
     '<button class="btn small" id="queueNextBtn" title="بعدی">⏭</button></div></div>' +
     '<div id="queueList" class="queue-list"></div>' +
     '<div class="hint" id="queueHint">آدرس را در باکس بالا بنویسید و «➕ صف» را بزنید؛ ویدیوها پشت سر هم پخش می‌شوند.</div>';
-  if (linkCard && linkCard.parentNode) linkCard.parentNode.insertBefore(queueCard, linkCard.nextSibling);
+  // کارت‌ها زیر پلیر می‌نشینند، نه بالای آن
+  if (wrap && wrap.parentNode) wrap.parentNode.insertBefore(queueCard, wrap.nextSibling);
 
   var addBtn = document.createElement("button");
   addBtn.className = "btn"; addBtn.id = "addQueueBtn"; addBtn.type = "button";
@@ -172,7 +172,8 @@
     var src = video.currentSrc || "";
     if (!src || src.indexOf("blob:") === 0) return;
     if (!isFinite(video.duration) || video.duration <= 0) return;
-    if (video.duration < 60 && video.currentTime < 30) return; // کلیپ‌های کوتاه آزمایشی را ذخیره نکن
+  var finished = video.ended || video.currentTime >= video.duration - 1;
+    if (video.duration < 60 && video.currentTime < 30 && video.currentTime < video.duration * 0.5 && !finished) return; // کلیپ کوتاه را فقط اگر نصفه یا کامل دیده شده باشد ذخیره کن
     var now = Date.now();
     if (now - lastHistSave < 5000 && !video.paused) return;
     lastHistSave = now;

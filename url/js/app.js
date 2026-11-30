@@ -420,7 +420,9 @@
       }
       if (!window.customElements.get("movi-player")) return false;
       destroyCurrent();
-      state.currentUrl = blobUrl;
+      // نکته: state.currentUrl را اینجا نمی‌گذاریم؛ اگر probe شکست خورد و به
+      // پخش معمولی برگشتیم، destroyCurrentِ playVideo نباید blob URL را آزاد کند
+      // (همین باگ در v25 باعث شد فایل تک‌صوتی بعد از probe اصلاً پخش نشود)
       const tracks = await new Promise(function (resolve) {
         let done = false;
         const finish = function (list) { if (!done) { done = true; resolve(list || null); } };
@@ -429,7 +431,7 @@
           try { const p = movi.player; list = p && p.getAudioTracks ? p.getAudioTracks() : null; } catch (e) {}
           return list;
         };
-        const to = setTimeout(function () { finish(readTracks()); }, 12000);
+        const to = setTimeout(function () { finish(readTracks()); }, 10000);
         const onTracks = function () {
           const list = readTracks();
           // اگر لیست هنوز خالی است، صبر کن تا trackschange یا تایم‌اوت
@@ -445,6 +447,7 @@
         return false;
       }
       // چندصوتی است — با movi پخش کن (منبع، خود File است نه blob URL)
+      state.currentUrl = blobUrl;
       state.moviTracks = tracks;
       setMoviActive(true);
       populateMoviAudioTracks(tracks);
@@ -465,13 +468,21 @@
     els.audioTrack.parentElement.classList.add("multi-audio");
     let def = 0;
     for (let i = 0; i < tracks.length; i++) {
-      const l = String(tracks[i].language || tracks[i].lang || "").toLowerCase();
-      if (l === "fa" || l === "per" || l === "fas") { def = i; break; }
+      if (isPersianTrack(tracks[i])) { def = i; break; }
     }
     const defId = tracks[def].id != null ? tracks[def].id : def;
     els.audioTrack.value = String(defId);
-    try { if (els.movi.player) els.movi.player.setAudioTrack(defId); } catch (e) {}
+    // API درست movi-player: selectAudioTrack (متد setAudioTrack در این نسخه وجود ندارد)
+    try { if (els.movi.player && els.movi.player.selectAudioTrack) els.movi.player.selectAudioTrack(defId); } catch (e) {}
     setStatus("این فایل " + tracks.length + " صوت دارد — از منوی «صوت» عوض کن.");
+  }
+
+  // فارسی بودن یک تراک: از روی زبان (fa/per/fas و مشتق‌ها) یا برچسب (فارسی/Persian)
+  function isPersianTrack(t) {
+    const s = String((t && (t.language || t.lang || t.label)) || "").toLowerCase();
+    return s === "fa" || s === "per" || s === "fas" || s === "persian" ||
+      s.indexOf("fa-") === 0 || s.indexOf("per-") === 0 || s.indexOf("fas-") === 0 ||
+      s.indexOf("فارسی") !== -1 || s.indexOf("فارسي") !== -1;
   }
 
   // شروع پخش در حالت movi (مثل playVideo ولی برای عنصر movi)
@@ -760,7 +771,12 @@
             if (String(state.moviTracks[i].id) === String(idx)) { trackId = state.moviTracks[i].id; break; }
           }
         }
-        try { els.movi.player.setAudioTrack(trackId); setStatus("صوت عوض شد."); } catch (e) { setStatus("تعویض صوت ناموفق بود."); }
+        try {
+          // API درست movi-player: selectAudioTrack (نه setAudioTrack)؛
+          // مقدار برگشتی false یعنی تراک پیدا نشد
+          const ok = els.movi.player.selectAudioTrack ? els.movi.player.selectAudioTrack(trackId) : false;
+          setStatus(ok === false ? "تعویض صوت ناموفق بود." : "صوت عوض شد.");
+        } catch (e) { setStatus("تعویض صوت ناموفق بود."); }
         return;
       }
       if (state.controller && state.controller.engine !== "native") {

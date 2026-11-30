@@ -260,6 +260,8 @@
       layer.style.top = this.customPos.y + "%";
       layer.style.bottom = "auto";
       layer.style.right = "auto";
+      // کادر زیرنویس باید همیشه کامل داخل قاب پخش بماند، هر جایی که کشیده شود
+      this._clampToFrame();
     } else {
       layer.classList.remove("custom-pos");
       layer.style.left = "";
@@ -268,6 +270,28 @@
       layer.style.right = "";
       layer.classList.remove("bottom", "top");
       layer.classList.add(this.settings.position === "top" ? "top" : "bottom");
+    }
+  };
+
+  // کادر را طوری جابه‌جا می‌کند که هیچ قسمتش از قاب پخش بیرون نزند
+  SubtitleManager.prototype._clampToFrame = function () {
+    const layer = this.container;
+    if (!layer || !this.customPos || !layer.parentElement) return;
+    const M = 4; // چند پیکسل فاصله از لبه قاب
+    for (let i = 0; i < 2; i++) {
+      const wr = layer.parentElement.getBoundingClientRect();
+      const lr = layer.getBoundingClientRect();
+      if (!wr.width || !wr.height || !lr.width || !lr.height) return;
+      let dx = 0, dy = 0;
+      if (lr.left < wr.left + M) dx = (wr.left + M) - lr.left;
+      else if (lr.right > wr.right - M) dx = (wr.right - M) - lr.right;
+      if (lr.top < wr.top + M) dy = (wr.top + M) - lr.top;
+      else if (lr.bottom > wr.bottom - M) dy = (wr.bottom - M) - lr.bottom;
+      if (!dx && !dy) return;
+      this.customPos.x = Math.max(0, Math.min(100, this.customPos.x + (dx / wr.width) * 100));
+      this.customPos.y = Math.max(0, Math.min(100, this.customPos.y + (dy / wr.height) * 100));
+      layer.style.left = this.customPos.x + "%";
+      layer.style.top = this.customPos.y + "%";
     }
   };
 
@@ -360,8 +384,12 @@
       if (t >= c.start && t <= c.end) { cue = c; break; }
     }
     if (cue) {
+      const wasHidden = this.textEl.classList.contains("hidden");
       this.textEl.textContent = cue.text;
       this.textEl.classList.remove("hidden");
+      // وقتی زیرنویس دوباره دیده می‌شود، کادر را داخل قاب نگه دار
+      // (مثلاً بعد از رفرش یا چرخش صفحه، جای ذخیره‌شده ممکن است بیرون قاب بیفتد)
+      if (wasHidden) this.applyPosition();
     } else {
       this.textEl.classList.add("hidden");
       this.textEl.textContent = "";

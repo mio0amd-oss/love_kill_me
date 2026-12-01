@@ -105,6 +105,20 @@
   function clearError() { els.errorBox.classList.remove("active"); els.errorBox.innerHTML = ""; }
   function setStatus(msg) { els.statusText.textContent = msg || ""; }
 
+  // برای فایل‌های MKV راه‌دور، Worker کلادفلر (mkv-audio-proxy) هدر Range/CORS را
+  // اضافه می‌کند تا movi-player بتواند ترک‌های صوتی فایل را بخواند و تعویض کند.
+  // فقط هاست‌های لیست سفید Worker (myalphadl، dl150m، ifilo، doostihaa) از این مسیر می‌گذرند.
+  const MKV_PROXY_BASE = "https://mkv-audio-proxy.kkazzanii.workers.dev/?url=";
+  function getStreamProxyUrl(url) {
+    try {
+      const target = new URL(url);
+      const host = target.hostname.toLowerCase();
+      if (target.protocol !== "https:") return null;
+      if (!/(^|\.)(myalphadl\.com|dl150m\.info|ifilo\.net|doostihaa\.com)$/.test(host)) return null;
+      return MKV_PROXY_BASE + encodeURIComponent(url);
+    } catch (e) { return null; }
+  }
+
   // باز کردن لینک در برنامه‌های پخش (VLC/MX Player) — آن‌ها صوت‌های فایل را می‌بینند و تعویض می‌کنند
   function openInExternalApp(pkg, storeId) {
     const url = els.urlInput.value.trim();
@@ -153,7 +167,12 @@
 
   function destroyCurrent() {
     // اگر movi فعال بود، آن را خاموش و ویدیوی معمولی را برگردان
-    if (state.moviActive) setMoviActive(false);
+    // قبل از تغییر active، خود movi را هم متوقف کن؛ وگرنه ممکن است پلیر مخفی
+    // در پس‌زمینه به پخش و مصرف شبکه ادامه بدهد.
+    if (state.moviActive) {
+      try { if (els.movi) els.movi.pause(); } catch (e) {}
+      setMoviActive(false);
+    }
     state.moviTracks = null;
     try { if (els.movi) els.movi.removeAttribute("src"); } catch (e) {}
     if (state.controller && typeof state.controller.destroy === "function") {
@@ -312,6 +331,15 @@
     els.playPauseBtn.innerHTML = ICONS.pause;
 
     try {
+      // Chrome/Android معمولاً ترک‌های داخلی MKV راه‌دور را از video.audioTracks
+      // ارائه نمی‌کند. اگر منبع CORS و range request داشته باشد، movi-player
+      // می‌تواند فایل را بخواند و ترک‌ها را در منوی «صوت» قابل انتخاب کند.
+      // در صورت شکست probe، مسیر native قبلی بدون تغییر ادامه پیدا می‌کند.
+      if (Utils.extOf(url) === "mkv") {
+        const proxyUrl = getStreamProxyUrl(url);
+        if (proxyUrl && await tryMoviUrl(proxyUrl, url)) return;
+        if (await tryMoviUrl(url, url)) return;
+      }
       const controller = await Streaming.play(els.video, url, {
         onStatus: function (m) { setStatus(m); },
         onError: function (m) { showError(m); },
@@ -456,6 +484,57 @@
       startMoviPlayback();
       return true;
     } catch (e) { return false; }
+  }
+
+  // بررسی MKV راه‌دور برای فایل‌هایی که سرورشان CORS و range request را اجازه
+  // می‌دهد. این مسیر فقط وقتی فعال می‌شود که واقعاً بیش از یک ترک صوتی پیدا شود.
+  async function tryMoviUrl(url, originalUrl) {
+    const movi = els.movi;
+    if (!movi) return false;
+    try {
+      if (!window.customElements || !window.customElements.get("movi-player")) {
+        await Promise.race([
+          import("https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"),
+          new Promise(function (_, reject) { setTimeout(function () { reject(new Error("timeout")); }, 10000); })
+        ]);
+      }
+      if (!window.customElements.get("movi-player")) return false;
+      setStatus("در حال بررسی ترک‌های صوتی MKV...");
+      const tracks = await new Promise(function (resolve) {
+        let done = false;
+        const readTracks = function () {
+          try { return movi.player && movi.player.getAudioTracks ? movi.player.getAudioTracks() : null; } catch (e) { return null; }
+        };
+        const finish = function (list) {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(list || null);
+        };
+        const onTracks = function () {
+          const list = readTracks();
+          if (list && list.length) finish(list);
+        };
+        const timer = setTimeout(function () { finish(readTracks()); }, 10000);
+        movi.addEventListener("trackschange", onTracks, { once: true });
+        movi.addEventListener("loadedmetadata", onTracks, { once: true });
+        movi.addEventListener("error", function () { finish(null); }, { once: true });
+        try { movi.src = url; } catch (e) { finish(null); }
+      });
+      if (!tracks || tracks.length <= 1) {
+        try { movi.removeAttribute("src"); movi.load(); } catch (e) {}
+        return false;
+      }
+      state.currentUrl = originalUrl || url;
+      state.moviTracks = tracks;
+      setMoviActive(true);
+      populateMoviAudioTracks(tracks);
+      startMoviPlayback();
+      return true;
+    } catch (e) {
+      try { movi.removeAttribute("src"); movi.load(); } catch (x) {}
+      return false;
+    }
   }
 
   // پر کردن منوی صوت از تراک‌های movi؛ پیش‌فرض: فارسی، وگرنه اولی

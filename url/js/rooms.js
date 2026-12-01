@@ -1308,7 +1308,18 @@
       document.addEventListener("fullscreenchange", repositionMiniChat);
       document.addEventListener("webkitfullscreenchange", repositionMiniChat);
     }
-    if (els.miniChatSizeBtn) els.miniChatSizeBtn.addEventListener("click", function (e) { e.stopPropagation(); toggleMiniChatSize(); });
+    if (els.miniChatSizeBtn) {
+      // هم click و هم pointerup (با حذف تکراری): اگر مرورگر click را قورت داد، pointerup کار را می‌کند
+      var sizeTap = function (e) {
+        e.stopPropagation();
+        var now = Date.now();
+        if (now - lastSizeToggle < 400) return;
+        lastSizeToggle = now;
+        toggleMiniChatSize();
+      };
+      els.miniChatSizeBtn.addEventListener("click", sizeTap);
+      els.miniChatSizeBtn.addEventListener("pointerup", sizeTap);
+    }
     if (els.miniChatCloseBtn) els.miniChatCloseBtn.addEventListener("click", function (e) { e.stopPropagation(); closeMiniChat(); });
     if (els.miniChatJoinBtn) els.miniChatJoinBtn.addEventListener("click", joinFromMiniChat);
     if (els.miniChatRoomInput) els.miniChatRoomInput.addEventListener("keydown", function (e) { if (e.key === "Enter") joinFromMiniChat(); });

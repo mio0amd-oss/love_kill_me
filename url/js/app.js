@@ -337,8 +337,17 @@
       // در صورت شکست probe، مسیر native قبلی بدون تغییر ادامه پیدا می‌کند.
       if (Utils.extOf(url) === "mkv") {
         const proxyUrl = getStreamProxyUrl(url);
-        if (proxyUrl && await tryMoviUrl(proxyUrl, url)) return;
-        if (await tryMoviUrl(url, url)) return;
+        if (proxyUrl && await tryMoviUrl(proxyUrl, url, 15000)) return;
+        if (await tryMoviUrl(url, url, 8000)) return;
+        // probe ناموفق بود: به‌جای ناپدید شدن چنجر، دلیلش را در منوی صوت نشان بده
+        els.audioTrack.innerHTML = "";
+        const noTr = document.createElement("option");
+        noTr.value = "";
+        noTr.disabled = true;
+        noTr.textContent = "ترک‌ها خوانده نشد";
+        els.audioTrack.appendChild(noTr);
+        els.audioTrack.parentElement.classList.add("multi-audio");
+        setStatus("ترک‌های صوتی خوانده نشد؛ با پخش معمولی ادامه می‌دهم — برای تعویض صوت، لینک را دوباره پخش کن.");
       }
       const controller = await Streaming.play(els.video, url, {
         onStatus: function (m) { setStatus(m); },
@@ -488,14 +497,15 @@
 
   // بررسی MKV راه‌دور برای فایل‌هایی که سرورشان CORS و range request را اجازه
   // می‌دهد. این مسیر فقط وقتی فعال می‌شود که واقعاً بیش از یک ترک صوتی پیدا شود.
-  async function tryMoviUrl(url, originalUrl) {
+  async function tryMoviUrl(url, originalUrl, timeoutMs) {
     const movi = els.movi;
     if (!movi) return false;
+    timeoutMs = timeoutMs || 10000;
     try {
       if (!window.customElements || !window.customElements.get("movi-player")) {
         await Promise.race([
           import("https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"),
-          new Promise(function (_, reject) { setTimeout(function () { reject(new Error("timeout")); }, 10000); })
+          new Promise(function (_, reject) { setTimeout(function () { reject(new Error("timeout")); }, 15000); })
         ]);
       }
       if (!window.customElements.get("movi-player")) return false;
@@ -515,7 +525,7 @@
           const list = readTracks();
           if (list && list.length) finish(list);
         };
-        const timer = setTimeout(function () { finish(readTracks()); }, 10000);
+        const timer = setTimeout(function () { finish(readTracks()); }, timeoutMs);
         movi.addEventListener("trackschange", onTracks, { once: true });
         movi.addEventListener("loadedmetadata", onTracks, { once: true });
         movi.addEventListener("error", function () { finish(null); }, { once: true });
@@ -786,6 +796,9 @@
       el.addEventListener("loadedmetadata", updateProgress);
       // اگر مرورگر صوت‌های داخلی فایل را نشان داد (مثل سافاری)، انتخاب صوت را فعال کن
       el.addEventListener("loadedmetadata", function () {
+        // در حالت movi منوی صوت را populateMoviAudioTracks با id واقعی ترک‌ها پر می‌کند؛
+        // این هندلر (مقادیر ۰ و ۱ بر اساس ترتیب) نباید روی آن بازنویسی کند
+        if (el === els.movi || state.moviActive) return;
         try {
           const at = el.audioTracks;
           if (at && at.length > 1) {
@@ -811,6 +824,15 @@
     }
     bindMediaEvents(nativeVideo);
     bindMediaEvents(els.movi);
+    // پیش‌بارگذاری movi-player در پس‌زمینه: دانلود ~۱۲ مگابایتی ماژول نباید
+    // جلوی probe ترک‌ها را بگیرد و باعث «گاهی» ناپدید شدن منوی صوت شود
+    setTimeout(function () {
+      try {
+        if (window.customElements && !window.customElements.get("movi-player")) {
+          import("https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js").catch(function () {});
+        }
+      } catch (e) {}
+    }, 1000);
     document.addEventListener("fullscreenchange", syncFullscreenBtn);
     document.addEventListener("webkitfullscreenchange", syncFullscreenBtn);
 
@@ -858,10 +880,12 @@
       // حالت movi: تعویض صوت داخلی فایل (id را با نوع اصلی‌اش پیدا کن، چون مقدار select رشته است)
       if (state.moviActive && els.movi && els.movi.player) {
         let trackId = idx;
-        if (state.moviTracks) {
-          for (let i = 0; i < state.moviTracks.length; i++) {
-            if (String(state.moviTracks[i].id) === String(idx)) { trackId = state.moviTracks[i].id; break; }
-          }
+        // لیست زنده را بگیر، نه لیست قدیمی زمان probe (ممکن است عوض شده باشد)
+        let liveTracks = null;
+        try { liveTracks = els.movi.player.getAudioTracks ? els.movi.player.getAudioTracks() : null; } catch (e) {}
+        const srcList = (liveTracks && liveTracks.length ? liveTracks : state.moviTracks) || [];
+        for (let i = 0; i < srcList.length; i++) {
+          if (String(srcList[i].id) === String(idx)) { trackId = srcList[i].id; break; }
         }
         try {
           // API درست movi-player: selectAudioTrack (نه setAudioTrack)؛

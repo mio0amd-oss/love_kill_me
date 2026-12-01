@@ -109,7 +109,11 @@
   var chatHome = null;    // جای اصلی پیام‌ها و ردیف ورودی در کارت اتاق
   try { miniChatPos = JSON.parse(localStorage.getItem(MINI_CHAT_POS_KEY) || "null"); } catch (e) { miniChatPos = null; }
 
-  function setStatus(msg) { if (els.roomStatus) els.roomStatus.textContent = msg || ""; }
+  function setStatus(msg) {
+    if (els.roomStatus) els.roomStatus.textContent = msg || "";
+    var mini = document.getElementById("miniChatStatus");
+    if (mini) mini.textContent = msg || "";
+  }
 
   // ---------- شناسه قطعی اتاق از روی نام (برای تاپیک MQTT) ----------
   function hashName(str) {
@@ -399,7 +403,8 @@
     header.addEventListener("pointerdown", function (e) {
       if (isLocked() || !miniChatOpen) return;
       if (e.target.closest("button")) return;
-      e.preventDefault();
+      // بدون preventDefault اینجا: جلوگیری از pointerdown باعث می‌شود
+      // کلیک و دابل‌کلیک روی هدر اصلاً ساخته نشوند (باگ v31)
       try { header.setPointerCapture(e.pointerId); } catch (err) {}
       var r = panel.getBoundingClientRect();
       startX = e.clientX; startY = e.clientY;
@@ -408,7 +413,7 @@
     });
     header.addEventListener("pointermove", function (e) {
       var dx = e.clientX - startX, dy = e.clientY - startY;
-      if (!dragging && Math.sqrt(dx * dx + dy * dy) > 8) dragging = true;
+      if (!dragging && Math.sqrt(dx * dx + dy * dy) > 8) { dragging = true; e.preventDefault(); }
       if (!dragging) return;
       var wr = wrap.getBoundingClientRect();
       var pr = panel.getBoundingClientRect();
@@ -1159,6 +1164,8 @@
     if (els.miniChat) {
       // لمس پنل نباید ویدیو را pause کند (هندلرهای پخش روی خود ویدیو هستند)
       els.miniChat.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+      els.miniChat.addEventListener("pointerup", function (e) { e.stopPropagation(); });
+      els.miniChat.addEventListener("touchend", function (e) { e.stopPropagation(); });
       els.miniChat.addEventListener("click", function (e) { e.stopPropagation(); });
       var repositionMiniChat = function () { if (miniChatOpen && !miniChatPos) applyMiniChatPosition(); };
       window.addEventListener("resize", repositionMiniChat);

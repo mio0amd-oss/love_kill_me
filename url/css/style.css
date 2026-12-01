@@ -363,13 +363,15 @@ select { min-width: 120px; }
 .mini-chat-header:active { cursor: grabbing; }
 .mini-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .mini-chat-btn {
-  width: 26px; height: 26px; flex: none;
+  width: 34px; height: 34px; flex: none;
   border-radius: 7px; border: 1px solid rgba(255,255,255,.25);
   background: rgba(255,255,255,.08); color: #fff;
   cursor: pointer; font-size: 14px; line-height: 1;
   display: flex; align-items: center; justify-content: center;
 }
 .mini-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px; gap: 6px; }
+.mini-chat-status { font-size: 11px; color: rgba(255,255,255,.65); min-height: 0; }
+.mini-chat-status:empty { display: none; }
 .mini-chat-join { display: flex; gap: 6px; }
 .mini-chat-join input {
   flex: 1; min-width: 0; padding: 7px 8px; border-radius: 8px;

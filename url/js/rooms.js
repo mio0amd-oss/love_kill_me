@@ -76,7 +76,12 @@
     pruneTimer: null,
     roomBase: null,        // پیشوند تاپیک اتاق فعلی
     roomInfo: null,        // اطلاعات retained اتاق (name/type/createdAt)
-    abandonCheckTimer: null
+    abandonCheckTimer: null,
+    roomState: null,       // آخرین وضعیت پخش retained اتاق (/state)
+    lastStateVersion: null,
+    stateVersion: 0,
+    stateTimer: null,      // انتشار دوره‌ای وضعیت (فقط میزبان)
+    roomRate: 1
   };
 
   const MAX_MESSAGES = 200;
@@ -100,6 +105,8 @@
   const PRUNE_AFTER_MS = 90000;
 
   let toastTimer = null;
+  let rateRestoreTimer = null;  // برگرداندن سرعت به نرخ اتاق بعد از اصلاح نرم اختلاف
+  var mediaLoadPending = null;  // {url, timer} — بارگذاری ویدیوی میزبان برای تازه‌وارد
 
   // ---------- پنل چت کوچک روی فیلم ----------
   const MINI_CHAT_POS_KEY = "urlplayer:miniChatPos";
@@ -536,6 +543,7 @@
   }
   function disconnectClient() {
     stopHeartbeat();
+    if (state.stateTimer) { clearInterval(state.stateTimer); state.stateTimer = null; }
     if (state.loadingTimer) { clearTimeout(state.loadingTimer); state.loadingTimer = null; }
     if (state.abandonCheckTimer) { clearTimeout(state.abandonCheckTimer); state.abandonCheckTimer = null; }
     if (state.joinWait) {
@@ -553,7 +561,7 @@
     if (!c || !c.isConnected()) return;
     [base + "/info", base + "/host", base + "/members/+", base + "/chat/+",
      base + "/control", base + "/joinreq", base + "/joinres/" + state.myClientId,
-     base + "/sync"].forEach(function (f) {
+     base + "/sync", base + "/state"].forEach(function (f) {
       try { c.subscribe(f, { qos: 1 }); } catch (e) {}
     });
   }
@@ -569,6 +577,7 @@
     if (raw) { try { data = JSON.parse(raw); } catch (e) { data = null; } }
     if (rest === "info") return onInfo(data);
     if (rest === "host") return onHost(data);
+    if (rest === "state") return onState(data);
     if (rest.indexOf("members/") === 0) return onMember(rest.slice(8), data);
     if (rest.indexOf("chat/") === 0) return onChat(rest.slice(5), data);
     if (rest === "control") return onControl(data);
@@ -605,6 +614,7 @@
     if (!base) return;
     clearRetained(base + "/info");
     clearRetained(base + "/host");
+    clearRetained(base + "/state");
     state.members.forEach(function (m, id) { clearRetained(base + "/members/" + id); });
     const chatIds = new Set(state.myMsgIds);
     state.messages.forEach(function (m) { if (m.id) chatIds.add(m.id); });
@@ -691,7 +701,10 @@
   function onHost(data) {
     if (data && data.id) {
       const wasHost = state.isHost;
+      const prevHost = state.hostId;
       state.hostId = data.id;
+      // میزبان عوض شد: نسخه‌بندی وضعیت از اول شروع می‌شود
+      if (prevHost !== data.id) { state.lastStateVersion = null; state.roomState = null; }
       state.isHost = (data.id === state.myClientId);
       if (state.currentRoom) {
         state.currentRoom.isHost = state.isHost;
@@ -858,6 +871,8 @@
       renderMessages(true);
       // اگر اتاق میزبانی ندارد (مثلاً اطلاعات قدیمی مانده)، قدیمی‌ترین عضو میزبان می‌شود
       if (!state.hostId) maybeClaimHost();
+      // وضعیت retained اتاق (اگر قبل از ورود رسیده بود) را حالا اعمال کن
+      if (state.roomState) applyRoomState(state.roomState);
     }, 1500);
     renderCurrentRoom();
     renderMembers();
@@ -871,6 +886,10 @@
     if (!miniChatOpen && !document.fullscreenElement && !document.webkitFullscreenElement && els.roomsCard) { try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
     if (miniChatOpen) syncMiniChat();
     startHeartbeat();
+    // انتشار دوره‌ای وضعیت پخش (فقط میزبان می‌فرستد؛ بقیه فقط گوش می‌دهند)
+    if (state.stateTimer) clearInterval(state.stateTimer);
+    state.stateTimer = setInterval(function () { if (state.currentRoom && state.isHost) publishState(); }, 2000);
+    if (asHost) publishState();
   }
   function cleanupJoin() {
     disconnectClient();
@@ -943,6 +962,7 @@
       if (membersCount <= 1) {
         clearRetained(base + "/info");
         clearRetained(base + "/host");
+        clearRetained(base + "/state");
         state.myMsgIds.slice().forEach(function (id) { clearRetained(base + "/chat/" + id); });
       }
     }
@@ -956,6 +976,12 @@
   }
   function resetRoomState() {
     stopHeartbeat();
+    if (state.stateTimer) { clearInterval(state.stateTimer); state.stateTimer = null; }
+    if (rateRestoreTimer) { clearTimeout(rateRestoreTimer); rateRestoreTimer = null; }
+    if (mediaLoadPending && mediaLoadPending.timer) { clearInterval(mediaLoadPending.timer); mediaLoadPending = null; }
+    state.roomState = null;
+    state.lastStateVersion = null;
+    state.roomRate = 1;
     state.currentRoom = null;
     state.isHost = false;
     state.amMuted = false;
@@ -1047,23 +1073,131 @@
     const video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
     if (!video || !video.currentSrc) return;
     publish(state.roomBase + "/sync", { senderId: state.myClientId, action: action, time: video.currentTime || 0, ts: Date.now() }, false, 0);
+    if (state.isHost) publishState(); // وضعیت retained را هم همان لحظه تازه کن
   }
-  function applyRemoteSync(action, time) {
-    const video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
+  // ---------- همگام‌سازی Watch Party (مرحله اول) ----------
+  // وضعیت مرجع پخش روی تاپیک retained /state است و فقط میزبان آن را می‌فرستد؛
+  // بقیه اعضا وضعیت را می‌گیرند و اختلاف زمانی را اصلاح می‌کنند.
+  function currentMediaInfo() {
+    var video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
+    var src = "";
+    try { src = (video && (video.currentSrc || video.src)) || ""; } catch (e) {}
+    if (!src) {
+      var u = document.getElementById("urlInput");
+      if (u) src = u.value.trim();
+    }
+    return { src: src, video: video };
+  }
+  function mediaIdOf(src) {
+    if (!src) return "";
+    if (src.indexOf("blob:") === 0) return "local";
+    return hashName(src);
+  }
+  // انتشار وضعیت فعلی (فقط میزبان)؛ retained تا تازه‌وارد فوراً آن را بگیرد
+  function publishState() {
+    if (!state.currentRoom || !state.roomBase || !state.isHost) return;
+    var info = currentMediaInfo();
+    if (!info.src || !info.video) return; // هنوز ویدیویی باز نشده؛ چیزی برای همگام کردن نیست
+    state.stateVersion = (state.stateVersion || 0) + 1;
+    publish(state.roomBase + "/state", {
+      v: state.stateVersion,
+      senderId: state.myClientId,
+      mediaId: mediaIdOf(info.src),
+      url: info.src.indexOf("blob:") === 0 ? "" : info.src,
+      playing: !info.video.paused,
+      position: info.video.currentTime || 0,
+      rate: info.video.playbackRate || 1,
+      updatedAt: Date.now()
+    }, true, 1);
+  }
+  function onState(data) {
+    if (!data) return;
+    if (data.senderId === state.myClientId) return; // پیام خودم
+    if (!state.currentRoom && !state.joinWait) return; // به این اتاق مربوط نیست
+    if (state.hostId && data.senderId !== state.hostId) return; // فقط وضعیت میزبان معتبر است
+    if (data.v != null) {
+      if (state.lastStateVersion != null && data.v <= state.lastStateVersion) return; // پیام قدیمی
+      state.lastStateVersion = data.v;
+    }
+    state.roomState = data;
+    if (!state.currentRoom) return; // هنوز وارد اتاق نشده‌ام؛ موقع ورود اعمال می‌شود
+    applyRoomState(data);
+  }
+  // اعمال وضعیت اتاق: اول مطمئن شو همان ویدیو باز است، بعد زمان/پخش را اصلاح کن
+  function applyRoomState(data) {
+    if (!data || !data.mediaId) return;
+    ensureSameMedia(data, function () { applyPlaybackState(data); });
+  }
+  function ensureSameMedia(data, cb) {
+    var info = currentMediaInfo();
+    var myId = mediaIdOf(info.src);
+    if (!data.mediaId || data.mediaId === myId) { cb(); return; }
+    if (!data.url) { setStatus("میزبان یک فایل محلی می‌بیند؛ همان ویدیو را باز کن تا همگام شوی."); return; }
+    if (mediaLoadPending && mediaLoadPending.url === data.url) return; // همان ویدیو در حال بارگذاری است
+    var input = document.getElementById("urlInput");
+    var btn = document.getElementById("playBtn");
+    if (!input || !btn) return;
+    setStatus("در حال باز کردن ویدیوی میزبان...");
+    input.value = data.url;
+    try { btn.click(); } catch (e) { return; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var v = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
+      var ready = false;
+      try { ready = v && v.currentSrc && v.readyState >= 1; } catch (e) {}
+      if (ready || tries >= 30) {
+        clearInterval(timer);
+        if (mediaLoadPending && mediaLoadPending.timer === timer) mediaLoadPending = null;
+        if (ready) cb();
+      }
+    }, 500);
+    mediaLoadPending = { url: data.url, timer: timer };
+  }
+  // اصلاح اختلاف زمانی: کمتر از ۰٫۲۵ ثانیه هیچ‌کاری نکن؛ ۰٫۲۵ تا ۱٫۵ ثانیه
+  // سرعت را کمی تغییر بده؛ بیشتر از ۱٫۵ ثانیه مستقیم seek کن
+  function applyPlaybackState(data) {
+    var video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
     if (!video || !video.currentSrc) return;
+    var playing = !!data.playing;
+    var rate = (isFinite(data.rate) && data.rate > 0) ? data.rate : 1;
+    var target = data.position || 0;
+    if (playing && data.updatedAt) {
+      var elapsed = (Date.now() - data.updatedAt) / 1000;
+      if (elapsed > 0 && elapsed < 10) target += elapsed * rate; // جبران تأخیر رسیدن پیام
+    }
+    var drift = target - (video.currentTime || 0);
+    var adrift = Math.abs(drift);
+    state.roomRate = rate;
     state.applyingRemoteSync = true;
     try {
-      if (isFinite(time) && Math.abs(video.currentTime - time) > 1.5) {
-        try { video.currentTime = time; } catch (e) {}
+      if (adrift > 1.5) {
+        try { video.currentTime = target; } catch (e) {}
+      } else if (adrift > 0.25) {
+        var nudged = rate * (1 + Math.max(-0.05, Math.min(0.05, drift * 0.08)));
+        try { video.playbackRate = nudged; } catch (e) {}
+        if (rateRestoreTimer) clearTimeout(rateRestoreTimer);
+        rateRestoreTimer = setTimeout(function () {
+          var v2 = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
+          if (v2) { try { v2.playbackRate = state.roomRate || 1; } catch (e) {} }
+        }, 4000);
+      } else {
+        try { if (video.playbackRate !== rate) video.playbackRate = rate; } catch (e) {}
       }
-      if (action === "play") {
-        const p = video.play();
+      if (playing && video.paused) {
+        var p = video.play();
         if (p && p.catch) p.catch(function () {});
-      } else if (action === "pause") {
+      } else if (!playing && !video.paused) {
         try { video.pause(); } catch (e) {}
       }
     } catch (e) {}
     setTimeout(function () { state.applyingRemoteSync = false; }, 300);
+  }
+  function applyRemoteSync(action, time) {
+    // رویداد فوری قدیمی (/sync) را هم از همان اصلاح اختلاف عبور بده
+    var video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
+    var playing = action === "play" ? true : action === "pause" ? false : (video ? !video.paused : true);
+    applyPlaybackState({ playing: playing, position: time || 0, rate: state.roomRate || 1, updatedAt: Date.now() });
   }
   function bindVideoSync() {
     [document.getElementById("video"), document.getElementById("moviPlayer")].forEach(function (video) {
@@ -1072,6 +1206,8 @@
       video.addEventListener("play", function () { if (!state.applyingRemoteSync) sendLocalSync("play"); });
       video.addEventListener("pause", function () { if (!state.applyingRemoteSync) sendLocalSync("pause"); });
       video.addEventListener("seeked", function () { if (!state.applyingRemoteSync) sendLocalSync("seek"); });
+      video.addEventListener("ratechange", function () { if (!state.applyingRemoteSync && state.isHost && state.currentRoom) publishState(); });
+      video.addEventListener("loadedmetadata", function () { if (state.isHost && state.currentRoom) publishState(); });
     });
   }
 

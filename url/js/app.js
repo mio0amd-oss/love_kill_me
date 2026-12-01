@@ -537,6 +537,19 @@
     }
   }
 
+  // دیباگ موقت تعویض صوت (v30): لیست زنده ترک‌ها + ترک فعال را برمی‌گرداند
+  function moviDbg(tag) {
+    try {
+      const p = els.movi && els.movi.player;
+      if (!p || !p.getAudioTracks) return " [" + tag + " no-player]";
+      const live = p.getAudioTracks() || [];
+      let act = null;
+      try { const tm = p.trackManager; const a = tm && tm.getActiveAudioTrack ? tm.getActiveAudioTrack() : null; act = a ? a.id : null; } catch (e) {}
+      const list = live.map(function (t) { return String(t.id) + "(" + typeof t.id + "):" + (t.codec || "?") + ":" + (t.language || t.lang || "-"); }).join(",");
+      return " [" + tag + " live={" + list + "} active=" + String(act) + "]";
+    } catch (e) { return " [" + tag + " dbg-err]"; }
+  }
+
   // پر کردن منوی صوت از تراک‌های movi؛ پیش‌فرض: فارسی، وگرنه اولی
   function populateMoviAudioTracks(tracks) {
     const mapped = tracks.map(function (t, i) {
@@ -553,7 +566,7 @@
     els.audioTrack.value = String(defId);
     // API درست movi-player: selectAudioTrack (متد setAudioTrack در این نسخه وجود ندارد)
     try { if (els.movi.player && els.movi.player.selectAudioTrack) els.movi.player.selectAudioTrack(defId); } catch (e) {}
-    setStatus("این فایل " + tracks.length + " صوت دارد — از منوی «صوت» عوض کن.");
+    setStatus("این فایل " + tracks.length + " صوت دارد — از منوی «صوت» عوض کن." + moviDbg("probe"));
   }
 
   // فارسی بودن یک تراک: از روی زبان (fa/per/fas و مشتق‌ها) یا برچسب (فارسی/Persian)
@@ -854,8 +867,8 @@
           // API درست movi-player: selectAudioTrack (نه setAudioTrack)؛
           // مقدار برگشتی false یعنی تراک پیدا نشد
           const ok = els.movi.player.selectAudioTrack ? els.movi.player.selectAudioTrack(trackId) : false;
-          setStatus(ok === false ? "تعویض صوت ناموفق بود." : "صوت عوض شد.");
-        } catch (e) { setStatus("تعویض صوت ناموفق بود."); }
+          setStatus((ok === false ? "تعویض صوت ناموفق بود." : "صوت عوض شد.") + moviDbg("switch:" + String(idx) + "->" + String(trackId) + "(" + typeof trackId + ") ok=" + ok));
+        } catch (e) { setStatus("تعویض صوت ناموفق بود." + moviDbg("switch-ex:" + String(idx))); }
         return;
       }
       if (state.controller && state.controller.engine !== "native") {

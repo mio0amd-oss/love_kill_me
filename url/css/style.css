@@ -131,6 +131,8 @@ select { min-width: 120px; }
 .subtitle-card .subtitle-body { display: block; }
 .subtitle-card.collapsed .subtitle-body { display: none; }
 .subtitle-card.collapsed { padding-bottom: 10px; }
+.ext-audio-card.collapsed .ext-audio-body { display: none; }
+.ext-audio-card.collapsed { padding-bottom: 10px; }
 .chat-messages { overscroll-behavior: contain; }
 
 /* Link box — جدا و مشخص، بالای صفحه */

@@ -67,18 +67,31 @@
 
   // ---------- ساخت کارت UI (بعد از کارت زیرنویس، وگرنه بعد از پلیر) ----------
   var card = document.createElement("section");
-  card.className = "card";
+  card.className = "card ext-audio-card";
   card.id = "extAudioCard";
 
+  var headRow = document.createElement("div");
+  headRow.className = "row";
+  headRow.style.cssText = "justify-content:space-between;margin-bottom:10px;";
   var title = document.createElement("h3");
-  title.style.marginBottom = "10px";
   title.textContent = "🎧 صوت خارجی (دوبله)";
-  card.appendChild(title);
+  headRow.appendChild(title);
+  var toggleBtn = document.createElement("button");
+  toggleBtn.className = "btn small ghost";
+  toggleBtn.id = "extAudioToggle";
+  toggleBtn.textContent = "▲ بستن";
+  headRow.appendChild(toggleBtn);
+  card.appendChild(headRow);
+
+  var body = document.createElement("div");
+  body.className = "ext-audio-body";
+  body.id = "extAudioBody";
+  card.appendChild(body);
 
   var hint = document.createElement("div");
   hint.className = "hint";
   hint.textContent = "اگر دوبله فارسی را جدا داری (فایل صوتی یا لینک)، اینجا اضافه کن؛ هم‌زمان با فیلم پخش می‌شود و صدای اصلی فیلم قطع می‌شود. برای فایل‌های MKV که کروم صوت داخلی‌شان را عوض نمی‌کند، همین راه‌حل است.";
-  card.appendChild(hint);
+  body.appendChild(hint);
 
   var row = document.createElement("div");
   row.className = "row";
@@ -95,7 +108,7 @@
   fileInput.id = "extAudioFile";
   fileInput.accept = "audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac";
   row.appendChild(fileInput);
-  card.appendChild(row);
+  body.appendChild(row);
 
   var row2 = document.createElement("div");
   row2.className = "row";
@@ -120,13 +133,13 @@
   removeBtn.id = "extAudioRemoveBtn";
   removeBtn.textContent = "حذف صوت";
   row2.appendChild(removeBtn);
-  card.appendChild(row2);
+  body.appendChild(row2);
 
   var statusEl = document.createElement("div");
   statusEl.className = "hint";
   statusEl.id = "extAudioStatus";
   statusEl.style.marginTop = "8px";
-  card.appendChild(statusEl);
+  body.appendChild(statusEl);
 
   if (subtitleCard && subtitleCard.parentNode) {
     subtitleCard.parentNode.insertBefore(card, subtitleCard.nextSibling);
@@ -135,6 +148,16 @@
   } else {
     document.body.appendChild(card);
   }
+
+  // باز/بسته شدن کارت، مثل کارت زیرنویس و اتاق‌ها (در گوشی از اول بسته است)
+  function setExtAudioCollapsed(collapsed) {
+    card.classList.toggle("collapsed", collapsed);
+    toggleBtn.textContent = collapsed ? "▼ باز کردن" : "▲ بستن";
+  }
+  toggleBtn.addEventListener("click", function () {
+    setExtAudioCollapsed(!card.classList.contains("collapsed"));
+  });
+  if (window.innerWidth <= 640) setExtAudioCollapsed(true);
 
   function setStatus(msg) { statusEl.textContent = msg || ""; }
 

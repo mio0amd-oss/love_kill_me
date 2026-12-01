@@ -276,6 +276,53 @@
     toastTimer = setTimeout(function () { toast.classList.add("hidden"); }, 5000);
   }
 
+  // ---------- دکمه چت روی ویدیو: با نوار کنترل می‌آید و می‌رود، با پیام تازه پررنگ‌تر می‌شود ----------
+  var unreadChatCount = 0;
+  var chatFabNotifyTimer = null;
+  function notifyChatFab() {
+    var fab = document.getElementById("chatFab");
+    var badge = document.getElementById("chatFabBadge");
+    if (!fab) return;
+    unreadChatCount++;
+    if (badge) {
+      badge.textContent = unreadChatCount > 9 ? "9+" : String(unreadChatCount);
+      badge.classList.remove("hidden");
+    }
+    fab.classList.add("notify");
+    if (chatFabNotifyTimer) clearTimeout(chatFabNotifyTimer);
+    chatFabNotifyTimer = setTimeout(function () {
+      fab.classList.remove("notify");
+      chatFabNotifyTimer = null;
+    }, 5000);
+  }
+  function resetChatFab() {
+    unreadChatCount = 0;
+    var fab = document.getElementById("chatFab");
+    var badge = document.getElementById("chatFabBadge");
+    if (badge) badge.classList.add("hidden");
+    if (fab) fab.classList.remove("notify");
+    if (chatFabNotifyTimer) { clearTimeout(chatFabNotifyTimer); chatFabNotifyTimer = null; }
+  }
+  function openChatFromFab() {
+    resetChatFab();
+    function reveal() {
+      if (els.roomsCard) {
+        els.roomsCard.classList.remove("collapsed");
+        if (els.roomsToggle) els.roomsToggle.textContent = "▲ بستن";
+        try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
+      }
+      var input = state.currentRoom ? els.chatInput : document.getElementById("roomName");
+      setTimeout(function () { if (input) { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } } }, 450);
+    }
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      try {
+        var p = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+      setTimeout(reveal, 400);
+    } else reveal();
+  }
+
   // ---------- ابزار MQTT ----------
   function mqttReady() {
     if (typeof Paho === "undefined" || !Paho.Client) {
@@ -592,7 +639,7 @@
     pushHistory(msg);
     if (state.loadingHistory) return;
     appendMessage(msg);
-    if (!msg.system && msg.senderId !== state.myClientId) showChatToast(msg.senderName, msg.text);
+    if (!msg.system && msg.senderId !== state.myClientId) { showChatToast(msg.senderName, msg.text); notifyChatFab(); }
   }
 
   function onControl(data) {
@@ -823,6 +870,7 @@
         { id: msg.id, senderId: msg.senderId, senderName: msg.senderName, text: msg.text, ts: msg.timestamp }, true, 1);
     }
     if (els.chatInput) els.chatInput.value = "";
+    resetChatFab();
   }
 
   // ---------- مدیریت میزبان ----------
@@ -945,6 +993,19 @@
     });
     if (els.sendChatBtn) els.sendChatBtn.addEventListener("click", sendMessage);
     if (els.chatInput) els.chatInput.addEventListener("keydown", function (e) { if (e.key === "Enter") sendMessage(); });
+    // دکمه چت روی ویدیو: باز کردن کارت اتاق؛ جایش بالای نوار کنترل تنظیم می‌شود
+    var chatFab = document.getElementById("chatFab");
+    if (chatFab) {
+      chatFab.addEventListener("click", function (e) { e.stopPropagation(); openChatFromFab(); });
+      var positionChatFab = function () {
+        var controls = document.getElementById("controls");
+        if (controls) chatFab.style.bottom = (controls.offsetHeight + 10) + "px";
+      };
+      positionChatFab();
+      window.addEventListener("resize", positionChatFab);
+      document.addEventListener("fullscreenchange", positionChatFab);
+      document.addEventListener("webkitfullscreenchange", positionChatFab);
+    }
     if (els.leaveRoomBtn) els.leaveRoomBtn.addEventListener("click", function () { leaveRoom(false); });
     if (els.copyInviteBtn) els.copyInviteBtn.addEventListener("click", function () {
       if (!els.inviteLink) return;

@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=20261130-26" />
-  <link rel="stylesheet" href="css/responsive.css?v=20261130-26" />
+  <link rel="stylesheet" href="css/style.css?v=20261130-27" />
+  <link rel="stylesheet" href="css/responsive.css?v=20261130-27" />
 </head>
 <body>
   <div class="app">
@@ -78,6 +78,10 @@
           <button class="icon" id="ccBtn" title="زیرنویس (خاموش)">CC</button>
         </div>
       </div>
+      <button class="chat-fab" id="chatFab" title="گفتگوی اتاق" aria-label="گفتگوی اتاق">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
+        <span class="chat-fab-badge hidden" id="chatFabBadge">0</span>
+      </button>
     </section>
 
     <div class="error-box" id="errorBox"></div>
@@ -236,16 +240,16 @@
     </div>
   </div>
 
-  <script src="libraries/paho-mqtt.js?v=20261130-26"></script>
-  <script src="js/utils.js?v=20261130-26"></script>
-  <script src="js/subtitles.js?v=20261130-26"></script>
-  <script src="js/streaming.js?v=20261130-26"></script>
-  <script src="js/controls.js?v=20261130-26"></script>
-  <script src="js/app.js?v=20261130-26"></script>
+  <script src="libraries/paho-mqtt.js?v=20261130-27"></script>
+  <script src="js/utils.js?v=20261130-27"></script>
+  <script src="js/subtitles.js?v=20261130-27"></script>
+  <script src="js/streaming.js?v=20261130-27"></script>
+  <script src="js/controls.js?v=20261130-27"></script>
+  <script src="js/app.js?v=20261130-27"></script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"></script>
-  <script src="js/extaudio.js?v=20261130-26"></script>
-  <script src="js/cinema.js?v=20261130-26"></script>
-  <script src="js/playlist.js?v=20261130-26"></script>
-  <script src="js/rooms.js?v=20261130-26"></script>
+  <script src="js/extaudio.js?v=20261130-27"></script>
+  <script src="js/cinema.js?v=20261130-27"></script>
+  <script src="js/playlist.js?v=20261130-27"></script>
+  <script src="js/rooms.js?v=20261130-27"></script>
 </body>
 </html>

@@ -283,6 +283,52 @@ select { min-width: 120px; }
 .chat-toast.hidden { display: none; }
 .chat-toast b { color: #ffd166; font-weight: 700; }
 
+/* دکمه چت روی ویدیو: همراه با نوار کنترل می‌آید و می‌رود؛ با پیام تازه پررنگ‌تر می‌شود */
+.chat-fab {
+  position: absolute;
+  right: 12px;
+  bottom: 132px;
+  z-index: 9;
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.28);
+  background: rgba(18,18,26,.55);
+  color: #fff;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity .3s ease, background .3s ease, box-shadow .3s ease, transform .3s ease;
+  backdrop-filter: blur(3px);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.chat-fab svg { width: 24px; height: 24px; fill: currentColor; display: block; }
+/* وقتی نوار کنترل دیده می‌شود، دکمه هم با آن می‌آید */
+#controls:not(.hidden) ~ .chat-fab { opacity: .8; pointer-events: auto; }
+/* پیام تازه: دکمه حتی اگر نوار کنترل پنهان باشد هم خودش را نشان می‌دهد و پررنگ می‌شود */
+#playerWrap #chatFab.notify {
+  opacity: 1; pointer-events: auto;
+  background: rgba(255,77,109,.85);
+  border-color: rgba(255,255,255,.5);
+  box-shadow: 0 0 0 2px rgba(255,255,255,.25), 0 0 16px rgba(255,77,109,.5);
+  animation: chatFabPulse 1.2s ease-in-out 2;
+}
+@keyframes chatFabPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+.chat-fab-badge {
+  position: absolute; top: -5px; left: -5px;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 9px;
+  background: #ff2d55; color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  pointer-events: none;
+}
+.chat-fab-badge.hidden { display: none; }
+/* وقتی صفحه قفل است، دکمه چت هم مثل بقیه کنترل‌ها لمس نمی‌شود */
+#playerWrap.locked #chatFab.notify, #playerWrap.locked #chatFab { pointer-events: none; }
+
 .controls {
   position: absolute;
   left: 0; right: 0; bottom: 0;

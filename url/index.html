@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=20261130-34" />
-  <link rel="stylesheet" href="css/responsive.css?v=20261130-34" />
+  <link rel="stylesheet" href="css/style.css?v=20261130-35" />
+  <link rel="stylesheet" href="css/responsive.css?v=20261130-35" />
 </head>
 <body>
   <div class="app">
@@ -177,7 +177,7 @@
       <div class="settings-grid">
         <div class="field">
           <label>اتصال</label>
-          <div class="hint">اتاق‌ها روی یک سرور عمومی (MQTT) کار می‌کنند — کافی است همه همین صفحه را باز کنند؛ نه localhost لازم است، نه سرور جدا. اتاق حتی وقتی سازنده‌اش آفلاین است هم باز می‌ماند.</div>
+          <div class="hint">اتاق‌ها روی یک سرور عمومی (MQTT) کار می‌کنند — کافی است همه همین صفحه را باز کنند؛ نه localhost لازم است، نه سرور جدا. اتاق تا وقتی کسی توش است باز می‌ماند؛ وقتی همه بروند حذف می‌شود — برای همین فقط اتاق‌های زنده در فهرست بالا دیده می‌شوند.</div>
         </div>
         <div class="field">
           <label>نام شما</label>
@@ -216,6 +216,9 @@
             <input type="password" id="joinRoomPassword" placeholder="رمز (در صورت خصوصی)" style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);" />
             <button class="btn small" id="joinRoomBtn">پیوستن</button>
           </div>
+
+          <h4 style="margin:14px 0 8px;">اتاق‌های عمومی (زنده)</h4>
+          <div id="livePublicRooms"></div>
 
           <h4 style="margin:14px 0 8px;">اتاق‌های اخیر</h4>
           <button class="btn small ghost" id="refreshRoomsBtn" style="margin-bottom:8px;">به‌روزرسانی</button>
@@ -256,16 +259,16 @@
     </div>
   </div>
 
-  <script src="libraries/paho-mqtt.js?v=20261130-34"></script>
-  <script src="js/utils.js?v=20261130-34"></script>
-  <script src="js/subtitles.js?v=20261130-34"></script>
-  <script src="js/streaming.js?v=20261130-34"></script>
-  <script src="js/controls.js?v=20261130-34"></script>
-  <script src="js/app.js?v=20261130-34"></script>
+  <script src="libraries/paho-mqtt.js?v=20261130-35"></script>
+  <script src="js/utils.js?v=20261130-35"></script>
+  <script src="js/subtitles.js?v=20261130-35"></script>
+  <script src="js/streaming.js?v=20261130-35"></script>
+  <script src="js/controls.js?v=20261130-35"></script>
+  <script src="js/app.js?v=20261130-35"></script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"></script>
-  <script src="js/extaudio.js?v=20261130-34"></script>
-  <script src="js/cinema.js?v=20261130-34"></script>
-  <script src="js/playlist.js?v=20261130-34"></script>
-  <script src="js/rooms.js?v=20261130-34"></script>
+  <script src="js/extaudio.js?v=20261130-35"></script>
+  <script src="js/cinema.js?v=20261130-35"></script>
+  <script src="js/playlist.js?v=20261130-35"></script>
+  <script src="js/rooms.js?v=20261130-35"></script>
 </body>
 </html>

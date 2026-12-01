@@ -44,6 +44,7 @@
     miniChatHeader: null,
     miniChatTitle: null,
     miniChatSizeBtn: null,
+    livePublicRooms: null,
     miniChatCloseBtn: null,
     miniChatJoin: null,
     miniChatRoomInput: null,
@@ -81,7 +82,8 @@
     lastStateVersion: null,
     stateVersion: 0,
     stateTimer: null,      // انتشار دوره‌ای وضعیت (فقط میزبان)
-    roomRate: 1
+    roomRate: 1,
+    directory: new Map() // اتاق‌های عمومی باز (فهرست مشترک روی بروکر)
   };
 
   const MAX_MESSAGES = 200;
@@ -101,6 +103,9 @@
     { host: "broker.hivemq.com", port: 8884, path: "/mqtt" }
   ];
   const TOPIC_ROOT = "urlplayer/v1/rooms/";
+  const DIRECTORY_ROOT = "urlplayer/v1/directory/";
+  const DIRECTORY_STALE_MS = 120000; // ورودی دایرکتوری که ۲ دقیقه تازه نشده باشد، قدیمی است
+  const BROKER_IDX_KEY = "urlplayer:brokerIdx";
   const HEARTBEAT_MS = 25000;
   const PRUNE_AFTER_MS = 90000;
 
@@ -199,6 +204,62 @@
         joinRoomByName(r.name, pw, r.type);
       });
       els.publicRooms.appendChild(div);
+    });
+  }
+
+  // ---------- فهرست عمومی اتاق‌های باز ----------
+  function directoryTopic(name) { return DIRECTORY_ROOT + hashName(name); }
+  // هر عضو اتاق عمومی (نه فقط میزبان) ورودی دایرکتوری را تازه می‌کند تا
+  // با رفتن میزبان هم اتاق از فهرست نیفتد؛ اتاق خصوصی هرگز اینجا نمی‌آید
+  function publishDirectoryEntry() {
+    if (!state.currentRoom || !state.roomBase) return;
+    if (state.currentRoom.type === "private") return;
+    publish(directoryTopic(state.currentRoom.name), {
+      name: state.currentRoom.name,
+      members: Math.max(1, state.members.size),
+      createdAt: (state.roomInfo && state.roomInfo.createdAt) || Date.now(),
+      updatedAt: Date.now()
+    }, true, 1);
+  }
+  function onDirectory(hash, data) {
+    if (!hash) return;
+    if (!data || !data.name) state.directory.delete(hash);
+    else state.directory.set(hash, data);
+    renderDirectory();
+  }
+  function renderDirectory() {
+    if (!els.livePublicRooms) return;
+    const now = Date.now();
+    const list = Array.from(state.directory.values())
+      .filter(function (e) { return e && e.name && e.updatedAt && now - e.updatedAt <= DIRECTORY_STALE_MS; })
+      .sort(function (a, b) { return (b.members || 0) - (a.members || 0); });
+    els.livePublicRooms.innerHTML = "";
+    if (!list.length) {
+      els.livePublicRooms.innerHTML = '<div class="hint">الان اتاق عمومی بازی نیست — با «ایجاد اتاق» یکی بساز تا اینجا دیده شود.</div>';
+      return;
+    }
+    list.forEach(function (e) {
+      const div = document.createElement("div");
+      div.className = "room-card";
+      div.innerHTML =
+        '<div class="room-card-title">' + Utils.escapeHtml(e.name) + '</div>' +
+        '<div class="room-card-meta">عمومی • 👥 ' + (e.members || 1) + ' نفر</div>' +
+        '<div class="row" style="margin-top:8px;"><button class="btn small">پیوستن</button></div>';
+      div.querySelector("button").addEventListener("click", function () { joinRoomByName(e.name, "", "public"); });
+      els.livePublicRooms.appendChild(div);
+    });
+  }
+  // وصل شدن به بروکر فقط برای دیدن فهرست (بدون ورود به اتاق)
+  function connectDirectory() {
+    if (!mqttReady()) return;
+    if (state.client && state.client.isConnected()) {
+      try { state.client.subscribe(DIRECTORY_ROOT + "+"); } catch (e) {}
+      renderDirectory();
+      return;
+    }
+    connectToBroker(function () {
+      try { state.client.subscribe(DIRECTORY_ROOT + "+"); } catch (e) {}
+      renderDirectory();
     });
   }
 
@@ -493,6 +554,9 @@
     if (state.connecting) return;
     state.connecting = true;
     state.brokerIdx = 0;
+    // بروکری که دفعه قبل کار کرد را اول امتحان کن تا دو گوشی روی دو بروکر
+    // مختلف نیفتند و اتاق‌های هم را نبینند
+    try { const saved = parseInt(localStorage.getItem(BROKER_IDX_KEY) || "0", 10); if (saved >= 0 && saved < BROKERS.length) state.brokerIdx = saved; } catch (e) {}
     tryNextBroker(onReady, onFail);
   }
   function tryNextBroker(onReady, onFail) {
@@ -533,6 +597,7 @@
       reconnect: true,
       onSuccess: function () {
         state.connecting = false;
+        try { localStorage.setItem(BROKER_IDX_KEY, String(state.brokerIdx)); } catch (e) {}
         if (onReady) onReady();
       },
       onFailure: function () {
@@ -564,11 +629,20 @@
      base + "/sync", base + "/state"].forEach(function (f) {
       try { c.subscribe(f, { qos: 1 }); } catch (e) {}
     });
+      // فهرست عمومی اتاق‌ها (مستقل از اتاق فعلی) را هم همیشه دنبال کن
+    try { c.subscribe(DIRECTORY_ROOT + "+"); } catch (e) {}
   }
 
   // ---------- مسیریاب پیام‌های MQTT ----------
   function onMqttMessage(message) {
     const topic = message.destinationName || "";
+    // پیام‌های فهرست عمومی اتاق‌ها (پیشوند جدا از اتاق فعلی)
+    if (topic.indexOf(DIRECTORY_ROOT) === 0) {
+      let data = null;
+      const raw = message.payloadString;
+      if (raw) { try { data = JSON.parse(raw); } catch (e) { data = null; } }
+      return onDirectory(topic.slice(DIRECTORY_ROOT.length), data);
+    }
     const base = state.roomBase;
     if (!base || topic.indexOf(base) !== 0) return;
     const rest = topic.slice(base.length + 1);
@@ -610,11 +684,12 @@
     return Date.now() - last > EMPTY_DELETE_MS;
   }
   // پاک کردن همه پیام‌های retained اتاق از روی بروکر (info/host/members/chat)
-  function deleteRoomTopics(base) {
+  function deleteRoomTopics(base, name) {
     if (!base) return;
     clearRetained(base + "/info");
     clearRetained(base + "/host");
     clearRetained(base + "/state");
+    if (name) clearRetained(directoryTopic(name));
     state.members.forEach(function (m, id) { clearRetained(base + "/members/" + id); });
     const chatIds = new Set(state.myMsgIds);
     state.messages.forEach(function (m) { if (m.id) chatIds.add(m.id); });
@@ -643,7 +718,7 @@
       if (!ww || !ww.info) return;
       if (isRoomAbandoned()) {
         // اتاق ۱۵ دقیقه است که هیچ‌کس توش نیست: کامل حذفش کن
-        deleteRoomTopics(state.roomBase);
+        deleteRoomTopics(state.roomBase, ww.name);
         forgetRoom(ww.name);
         if (ww.asCreate) {
           // سازنده می‌خواست اتاق را بسازد: بعد از پاک کردن بقایای قدیمی، تازه بساز
@@ -835,6 +910,7 @@
     state.heartbeatTimer = setInterval(function () {
       if (!state.currentRoom) return;
       publishMyPresence();
+      publishDirectoryEntry();
     }, HEARTBEAT_MS);
     state.pruneTimer = setInterval(function () {
       if (!state.currentRoom) return;
@@ -890,6 +966,7 @@
     if (state.stateTimer) clearInterval(state.stateTimer);
     state.stateTimer = setInterval(function () { if (state.currentRoom && state.isHost) publishState(); }, 2000);
     if (asHost) publishState();
+    publishDirectoryEntry();
   }
   function cleanupJoin() {
     disconnectClient();
@@ -944,6 +1021,7 @@
         if (!w || w.gotInfo) return;
         setStatus("اتاق «" + name + "» یافت نشد. اگر می‌خواهید آن را بسازید، روی «ایجاد اتاق» بزنید.");
         forgetRoom(name);
+        clearRetained(directoryTopic(name));
         cleanupJoin();
       }, 5000);
     });
@@ -963,6 +1041,7 @@
         clearRetained(base + "/info");
         clearRetained(base + "/host");
         clearRetained(base + "/state");
+        clearRetained(directoryTopic(room.name));
         state.myMsgIds.slice().forEach(function (id) { clearRetained(base + "/chat/" + id); });
       }
     }
@@ -1220,6 +1299,7 @@
     els.createRoomBtn = $("#createRoomBtn");
     els.refreshRoomsBtn = $("#refreshRoomsBtn");
     els.publicRooms = $("#publicRooms");
+    els.livePublicRooms = $("#livePublicRooms");
     els.joinRoomId = $("#joinRoomId");
     els.joinRoomPassword = $("#joinRoomPassword");
     els.joinRoomBtn = $("#joinRoomBtn");
@@ -1256,7 +1336,7 @@
     }
 
     if (els.createRoomBtn) els.createRoomBtn.addEventListener("click", createRoom);
-    if (els.refreshRoomsBtn) els.refreshRoomsBtn.addEventListener("click", renderRecentRooms);
+    if (els.refreshRoomsBtn) els.refreshRoomsBtn.addEventListener("click", function () { renderRecentRooms(); renderDirectory(); connectDirectory(); });
     if (els.joinRoomBtn) els.joinRoomBtn.addEventListener("click", function () {
       const name = els.joinRoomId ? els.joinRoomId.value.trim() : "";
       const pw = els.joinRoomPassword ? els.joinRoomPassword.value : "";
@@ -1339,6 +1419,8 @@
     });
 
     renderRecentRooms();
+    renderDirectory();
+    connectDirectory();
     bindVideoSync();
     setStatus("اتاق‌ها روی سرور کار می‌کنند — نام اتاق را بنویسید یا از لینک دعوت استفاده کنید.");
 

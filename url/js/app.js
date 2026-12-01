@@ -14,6 +14,7 @@
     playerWrap: $("#playerWrap"),
     video: nativeVideo,
     movi: $("#moviPlayer"),
+    ytFrame: $("#ytFrame"),
     bigPlayBtn: $("#bigPlayBtn"),
     spinner: $("#spinner"),
     controls: $("#controls"),
@@ -172,6 +173,9 @@
 
   function destroyCurrent() {
     stopMoviRetry();
+    // اگر یوتیوب فعال بود، فریم را خالی و حالت یوتیوب را بردار
+    try { if (els.ytFrame) els.ytFrame.src = ""; } catch (e) {}
+    try { if (els.playerWrap) els.playerWrap.classList.remove("yt-active"); } catch (e) {}
     // اگر movi فعال بود، آن را خاموش و ویدیوی معمولی را برگردان
     // قبل از تغییر active، خود movi را هم متوقف کن؛ وگرنه ممکن است پلیر مخفی
     // در پس‌زمینه به پخش و مصرف شبکه ادامه بدهد.
@@ -320,12 +324,52 @@
     reader.readAsArrayBuffer(file);
   }
 
+  // یوتیوب: لینک یوتیوب فایل مستقیم نیست و <video> نمی‌تواند آن را پخش کند؛
+  // به‌جای آن، پخش‌کننده خود یوتیوب را در همان قاب ۱۶:۹ نشان می‌دهیم
+  // (پخش، صدا و تمام‌صفحه روی خود ویدیوی یوتیوب است؛ دکمه چت همچنان کار می‌کند)
+  function extractYouTubeId(url) {
+    if (!url) return null;
+    let m = url.match(/[?&]v=([A-Za-z0-9_-]{11})/);
+    if (m) return m[1];
+    m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:shorts\/|live\/|embed\/|v\/))([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }
+  function extractYouTubeStart(url) {
+    if (!url) return 0;
+    let m = url.match(/[?&](?:t|start)=(\d+)/);
+    if (m) return parseInt(m[1], 10) || 0;
+    m = url.match(/[?&]t=(\d+)h(\d+)m(?:(\d+)s)?/);
+    if (m) return (+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0));
+    m = url.match(/[?&]t=(\d+)m(\d+)s/);
+    if (m) return (+m[1]) * 60 + (+m[2]);
+    m = url.match(/[?&]t=(\d+)s/);
+    return m ? (parseInt(m[1], 10) || 0) : 0;
+  }
+  function playYouTube(id, originalUrl) {
+    destroyCurrent();
+    state.currentUrl = originalUrl || ("https://www.youtube.com/watch?v=" + id);
+    state.nativeAudio = null;
+    els.audioTrack.innerHTML = "";
+    els.audioTrack.parentElement.classList.remove("multi-audio");
+    try { els.resumeBar.classList.add("hidden"); } catch (e) {}
+    els.spinner.classList.remove("active");
+    els.playerWrap.classList.add("yt-active");
+    const start = extractYouTubeStart(originalUrl);
+    els.ytFrame.src = "https://www.youtube.com/embed/" + id + "?autoplay=1&rel=0" + (start > 0 ? "&start=" + start : "");
+    els.playPauseBtn.innerHTML = ICONS.pause;
+    setStatus("در حال پخش از یوتیوب — پخش، صدا و تمام‌صفحه روی خود ویدیوی یوتیوب است.");
+  }
+
   async function playVideo(url) {
     clearError();
     if (!Utils.isValidUrl(url) && url.indexOf("blob:") !== 0) {
       showError("آدرس وارد شده نامعتبر است. لطفاً یک URL با http یا https وارد کنید.");
       return;
     }
+    // یوتیوب فایل مستقیم نیست و <video> نمی‌تواند آن را پخش کند؛
+    // پخش‌کننده خود یوتیوب را در همان قاب نشان می‌دهیم
+    const ytId = extractYouTubeId(url);
+    if (ytId) { playYouTube(ytId, url); return; }
     destroyCurrent();
     state.currentUrl = url;
     state.nativeAudio = null;

@@ -1389,7 +1389,8 @@
       document.addEventListener("webkitfullscreenchange", repositionMiniChat);
     }
     if (els.miniChatSizeBtn) {
-      // هم click و هم pointerup (با حذف تکراری): اگر مرورگر click را قورت داد، pointerup کار را می‌کند
+      // سه مسیر با حذف تکراری: pointerdown همان لحظه لمس دکمه می‌گیرد (قبل از هر drag/capture)،
+      // و اگر مرورگر click را قورت داد، pointerup کار را می‌کند
       var sizeTap = function (e) {
         e.stopPropagation();
         var now = Date.now();
@@ -1397,6 +1398,7 @@
         lastSizeToggle = now;
         toggleMiniChatSize();
       };
+      els.miniChatSizeBtn.addEventListener("pointerdown", sizeTap);
       els.miniChatSizeBtn.addEventListener("click", sizeTap);
       els.miniChatSizeBtn.addEventListener("pointerup", sizeTap);
     }

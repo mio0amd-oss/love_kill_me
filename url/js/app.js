@@ -89,7 +89,12 @@
     nativeAudio: null,
     // پخش چندصوتی لوکال با movi-player
     moviActive: false,
-    moviTracks: null
+    moviTracks: null,
+    // تلاش دوباره خواندن ترک‌ها در پس‌زمینه (وقتی probe اول ناموفق بود)
+    moviRetryTimer: null,
+    moviRetryCount: 0,
+    moviRetryBusy: false,
+    moviRetryProxy: null
   };
 
   // عنصر پخش فعال: ویدیوی معمولی یا movi (وقتی فایل چندصوتی لوکال باز است)
@@ -137,7 +142,7 @@
   }
   function savePosition() {
     try {
-      const v = els.video;
+      const v = media();
       // فایل‌های لوکال (blob:) بعد از رفرش از بین می‌روند؛ جایشان را ذخیره نکن
       if (!state.currentUrl || state.currentUrl.indexOf("blob:") === 0) return;
       if (!isFinite(v.duration) || v.duration <= 0) return;
@@ -166,6 +171,7 @@
   }
 
   function destroyCurrent() {
+    stopMoviRetry();
     // اگر movi فعال بود، آن را خاموش و ویدیوی معمولی را برگردان
     // قبل از تغییر active، خود movi را هم متوقف کن؛ وگرنه ممکن است پلیر مخفی
     // در پس‌زمینه به پخش و مصرف شبکه ادامه بدهد.
@@ -347,7 +353,8 @@
         noTr.textContent = "ترک‌ها خوانده نشد";
         els.audioTrack.appendChild(noTr);
         els.audioTrack.parentElement.classList.add("multi-audio");
-        setStatus("ترک‌های صوتی خوانده نشد؛ با پخش معمولی ادامه می‌دهم — برای تعویض صوت، لینک را دوباره پخش کن.");
+        setStatus("ترک‌های صوتی خوانده نشد؛ با پخش معمولی ادامه می‌دهم — در پس‌زمینه دوباره تلاش می‌کنم.");
+        if (proxyUrl) startMoviRetry(proxyUrl, url);
       }
       const controller = await Streaming.play(els.video, url, {
         onStatus: function (m) { setStatus(m); },
@@ -497,7 +504,7 @@
 
   // بررسی MKV راه‌دور برای فایل‌هایی که سرورشان CORS و range request را اجازه
   // می‌دهد. این مسیر فقط وقتی فعال می‌شود که واقعاً بیش از یک ترک صوتی پیدا شود.
-  async function tryMoviUrl(url, originalUrl, timeoutMs) {
+  async function tryMoviUrl(url, originalUrl, timeoutMs, opts) {
     const movi = els.movi;
     if (!movi) return false;
     timeoutMs = timeoutMs || 10000;
@@ -509,7 +516,7 @@
         ]);
       }
       if (!window.customElements.get("movi-player")) return false;
-      setStatus("در حال بررسی ترک‌های صوتی MKV...");
+      if (!opts || !opts.quiet) setStatus("در حال بررسی ترک‌های صوتی MKV...");
       const tracks = await new Promise(function (resolve) {
         let done = false;
         const readTracks = function () {
@@ -537,9 +544,24 @@
       }
       state.currentUrl = originalUrl || url;
       state.moviTracks = tracks;
+      // تعویض داغ (hot-swap): وقتی probe در پس‌زمینه موفق شد، فیلم از همان
+      // جایی که با پخش معمولی رسیده بود ادامه پیدا می‌کند، نه از اول
+      const hotSwap = opts && opts.hotSwap;
+      let swapTime = 0, wasPlaying = false;
+      if (hotSwap) {
+        try { wasPlaying = !nativeVideo.paused && !nativeVideo.ended; } catch (e) {}
+        try { swapTime = nativeVideo.currentTime || 0; } catch (e) {}
+      }
       setMoviActive(true);
       populateMoviAudioTracks(tracks);
-      startMoviPlayback();
+      if (hotSwap) {
+        try { els.movi.currentTime = swapTime; } catch (e) {}
+        try { nativeVideo.pause(); } catch (e) {}
+        if (wasPlaying) startMoviPlayback();
+        else els.playPauseBtn.innerHTML = ICONS.play;
+      } else {
+        startMoviPlayback();
+      }
       return true;
     } catch (e) {
       try { movi.removeAttribute("src"); movi.load(); } catch (x) {}
@@ -547,17 +569,35 @@
     }
   }
 
-  // دیباگ موقت تعویض صوت (v30): لیست زنده ترک‌ها + ترک فعال را برمی‌گرداند
-  function moviDbg(tag) {
-    try {
-      const p = els.movi && els.movi.player;
-      if (!p || !p.getAudioTracks) return " [" + tag + " no-player]";
-      const live = p.getAudioTracks() || [];
-      let act = null;
-      try { const tm = p.trackManager; const a = tm && tm.getActiveAudioTrack ? tm.getActiveAudioTrack() : null; act = a ? a.id : null; } catch (e) {}
-      const list = live.map(function (t) { return String(t.id) + "(" + typeof t.id + "):" + (t.codec || "?") + ":" + (t.language || t.lang || "-"); }).join(",");
-      return " [" + tag + " live={" + list + "} active=" + String(act) + "]";
-    } catch (e) { return " [" + tag + " dbg-err]"; }
+  function stopMoviRetry() {
+    if (state.moviRetryTimer) { clearInterval(state.moviRetryTimer); state.moviRetryTimer = null; }
+    state.moviRetryCount = 0;
+    state.moviRetryBusy = false;
+    state.moviRetryProxy = null;
+  }
+  // اگر probe اول موفق نشد، فیلم با پخش معمولی شروع می‌شود و در پس‌زمینه
+  // هر ۲۰ ثانیه یک بار (تا ۴ بار) ترک‌ها را دوباره می‌خوانیم؛ وقتی خوانده
+  // شدند، بی‌درنگ و از همان جای فیلم به movi می‌رویم تا تعویض صوت فعال شود.
+  function startMoviRetry(proxyUrl, originalUrl) {
+    stopMoviRetry();
+    if (!proxyUrl || !originalUrl) return;
+    state.moviRetryProxy = proxyUrl;
+    state.moviRetryCount = 0;
+    state.moviRetryTimer = setInterval(function () {
+      if (!state.moviRetryTimer || state.moviRetryBusy) return;
+      if (state.moviActive || state.currentUrl !== originalUrl) { stopMoviRetry(); return; }
+      state.moviRetryCount++;
+      if (state.moviRetryCount > 4) {
+        stopMoviRetry();
+        if (state.currentUrl === originalUrl) setStatus("ترک‌های صوتی خوانده نشد — برای تعویض صوت، فایل را دانلود کن و از «انتخاب فایل» باز کن.");
+        return;
+      }
+      state.moviRetryBusy = true;
+      tryMoviUrl(proxyUrl, originalUrl, 15000, { hotSwap: true, quiet: true }).then(function (ok) {
+        state.moviRetryBusy = false;
+        if (ok) { stopMoviRetry(); setStatus("ترک‌های صوتی پیدا شد — از منوی «صوت» عوض کن."); }
+      }).catch(function () { state.moviRetryBusy = false; });
+    }, 20000);
   }
 
   // پر کردن منوی صوت از تراک‌های movi؛ پیش‌فرض: فارسی، وگرنه اولی
@@ -576,7 +616,7 @@
     els.audioTrack.value = String(defId);
     // API درست movi-player: selectAudioTrack (متد setAudioTrack در این نسخه وجود ندارد)
     try { if (els.movi.player && els.movi.player.selectAudioTrack) els.movi.player.selectAudioTrack(defId); } catch (e) {}
-    setStatus("این فایل " + tracks.length + " صوت دارد — از منوی «صوت» عوض کن." + moviDbg("probe"));
+    setStatus("این فایل " + tracks.length + " صوت دارد — از منوی «صوت» عوض کن.");
   }
 
   // فارسی بودن یک تراک: از روی زبان (fa/per/fas و مشتق‌ها) یا برچسب (فارسی/Persian)
@@ -627,7 +667,7 @@
   }
 
   function updateProgress() {
-    const v = els.video;
+    const v = media();
     if (!isFinite(v.duration) || v.duration <= 0) return;
     const pct = (v.currentTime / v.duration) * 100;
     els.played.style.width = pct + "%";
@@ -891,8 +931,8 @@
           // API درست movi-player: selectAudioTrack (نه setAudioTrack)؛
           // مقدار برگشتی false یعنی تراک پیدا نشد
           const ok = els.movi.player.selectAudioTrack ? els.movi.player.selectAudioTrack(trackId) : false;
-          setStatus((ok === false ? "تعویض صوت ناموفق بود." : "صوت عوض شد.") + moviDbg("switch:" + String(idx) + "->" + String(trackId) + "(" + typeof trackId + ") ok=" + ok));
-        } catch (e) { setStatus("تعویض صوت ناموفق بود." + moviDbg("switch-ex:" + String(idx))); }
+          setStatus(ok === false ? "تعویض صوت ناموفق بود." : "صوت عوض شد.");
+        } catch (e) { setStatus("تعویض صوت ناموفق بود."); }
         return;
       }
       if (state.controller && state.controller.engine !== "native") {

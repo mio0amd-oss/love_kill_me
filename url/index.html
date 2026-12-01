@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=20261130-30" />
-  <link rel="stylesheet" href="css/responsive.css?v=20261130-30" />
+  <link rel="stylesheet" href="css/style.css?v=20261130-31" />
+  <link rel="stylesheet" href="css/responsive.css?v=20261130-31" />
 </head>
 <body>
   <div class="app">
@@ -82,6 +82,21 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>
         <span class="chat-fab-badge hidden" id="chatFabBadge">0</span>
       </button>
+      <div class="mini-chat hidden" id="miniChat">
+        <div class="mini-chat-header" id="miniChatHeader">
+          <span class="mini-chat-title" id="miniChatTitle">گفتگو</span>
+          <button class="mini-chat-btn" id="miniChatSizeBtn" title="کوچیک/بزرگ">⤢</button>
+          <button class="mini-chat-btn" id="miniChatCloseBtn" title="بستن">✕</button>
+        </div>
+        <div class="mini-chat-body">
+          <div class="mini-chat-join" id="miniChatJoin">
+            <input type="text" id="miniChatRoomInput" placeholder="نام اتاق (مثلاً پنگوئن)" />
+            <button class="btn small primary" id="miniChatJoinBtn">پیوستن</button>
+          </div>
+          <div class="mini-chat-msgs" id="miniChatMsgsSlot"></div>
+          <div class="mini-chat-input" id="miniChatInputSlot"></div>
+        </div>
+      </div>
     </section>
 
     <div class="error-box" id="errorBox"></div>
@@ -226,7 +241,7 @@
 
           <h4 style="margin:14px 0 8px;">گفتگو</h4>
           <div id="chatMessages" class="chat-messages"></div>
-          <div class="row" style="margin-top:8px;">
+          <div class="row" id="chatInputRow" style="margin-top:8px;">
             <input type="text" id="chatInput" placeholder="پیام خود را بنویسید..." style="flex:1;min-width:120px;padding:8px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);" />
             <button class="btn small primary" id="sendChatBtn">ارسال</button>
           </div>
@@ -240,16 +255,16 @@
     </div>
   </div>
 
-  <script src="libraries/paho-mqtt.js?v=20261130-30"></script>
-  <script src="js/utils.js?v=20261130-30"></script>
-  <script src="js/subtitles.js?v=20261130-30"></script>
-  <script src="js/streaming.js?v=20261130-30"></script>
-  <script src="js/controls.js?v=20261130-30"></script>
-  <script src="js/app.js?v=20261130-30"></script>
+  <script src="libraries/paho-mqtt.js?v=20261130-31"></script>
+  <script src="js/utils.js?v=20261130-31"></script>
+  <script src="js/subtitles.js?v=20261130-31"></script>
+  <script src="js/streaming.js?v=20261130-31"></script>
+  <script src="js/controls.js?v=20261130-31"></script>
+  <script src="js/app.js?v=20261130-31"></script>
   <script type="module" src="https://cdn.jsdelivr.net/npm/movi-player@0.4.1/dist/element.js"></script>
-  <script src="js/extaudio.js?v=20261130-30"></script>
-  <script src="js/cinema.js?v=20261130-30"></script>
-  <script src="js/playlist.js?v=20261130-30"></script>
-  <script src="js/rooms.js?v=20261130-30"></script>
+  <script src="js/extaudio.js?v=20261130-31"></script>
+  <script src="js/cinema.js?v=20261130-31"></script>
+  <script src="js/playlist.js?v=20261130-31"></script>
+  <script src="js/rooms.js?v=20261130-31"></script>
 </body>
 </html>

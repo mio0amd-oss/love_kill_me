@@ -39,7 +39,18 @@
     leaveRoomBtn: null,
     hostControls: null,
     roomsCard: null,
-    roomsToggle: null
+    roomsToggle: null,
+    miniChat: null,
+    miniChatHeader: null,
+    miniChatTitle: null,
+    miniChatSizeBtn: null,
+    miniChatCloseBtn: null,
+    miniChatJoin: null,
+    miniChatRoomInput: null,
+    miniChatJoinBtn: null,
+    miniChatMsgsSlot: null,
+    miniChatInputSlot: null,
+    chatInputRow: null
   };
 
   const state = {
@@ -89,6 +100,14 @@
   const PRUNE_AFTER_MS = 90000;
 
   let toastTimer = null;
+
+  // ---------- پنل چت کوچک روی فیلم ----------
+  const MINI_CHAT_POS_KEY = "urlplayer:miniChatPos";
+  const MINI_CHAT_SIZE_KEY = "urlplayer:miniChatSize";
+  var miniChatOpen = false;
+  var miniChatPos = null; // {x, y} درصد نسبت به playerWrap
+  var chatHome = null;    // جای اصلی پیام‌ها و ردیف ورودی در کارت اتاق
+  try { miniChatPos = JSON.parse(localStorage.getItem(MINI_CHAT_POS_KEY) || "null"); } catch (e) { miniChatPos = null; }
 
   function setStatus(msg) { if (els.roomStatus) els.roomStatus.textContent = msg || ""; }
 
@@ -305,22 +324,131 @@
   }
   function openChatFromFab() {
     resetChatFab();
-    function reveal() {
-      if (els.roomsCard) {
-        els.roomsCard.classList.remove("collapsed");
-        if (els.roomsToggle) els.roomsToggle.textContent = "▲ بستن";
-        try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
-      }
-      var input = state.currentRoom ? els.chatInput : document.getElementById("roomName");
-      setTimeout(function () { if (input) { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } } }, 450);
+    openMiniChat();
+  }
+  // پنل کوچک همان‌جا روی فیلم باز می‌شود؛ بدون خروج از تمام‌صفحه و بدون اسکرول
+  function openMiniChat() {
+    var wrap = document.getElementById("playerWrap");
+    if (wrap && wrap.classList.contains("locked")) return;
+    if (!els.miniChat) return;
+    miniChatOpen = true;
+    // پیام‌ها و ردیف ورودی را از کارت اتاق به داخل پنل منتقل کن (همان عنصرها، نه کپی)
+    if (els.chatMessages && els.miniChatMsgsSlot) els.miniChatMsgsSlot.appendChild(els.chatMessages);
+    if (els.chatInputRow && els.miniChatInputSlot) els.miniChatInputSlot.appendChild(els.chatInputRow);
+    els.miniChat.classList.remove("hidden");
+    var fab = document.getElementById("chatFab");
+    if (fab) fab.style.display = "none";
+    syncMiniChat();
+    applyMiniChatPosition();
+  }
+  function closeMiniChat() {
+    miniChatOpen = false;
+    // پیام‌ها و ردیف ورودی را به جای اولشان در کارت اتاق برگردان
+    if (chatHome) {
+      if (els.chatMessages && chatHome.msgParent) chatHome.msgParent.insertBefore(els.chatMessages, chatHome.msgNext);
+      if (els.chatInputRow && chatHome.rowParent) chatHome.rowParent.insertBefore(els.chatInputRow, chatHome.rowNext);
     }
-    if (document.fullscreenElement || document.webkitFullscreenElement) {
-      try {
-        var p = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
-        if (p && p.catch) p.catch(function () {});
-      } catch (e) {}
-      setTimeout(reveal, 400);
-    } else reveal();
+    if (els.miniChat) els.miniChat.classList.add("hidden");
+    var fab = document.getElementById("chatFab");
+    if (fab) fab.style.display = "";
+  }
+  function syncMiniChat() {
+    if (!els.miniChat || !miniChatOpen) return;
+    var inRoom = !!state.currentRoom;
+    if (els.miniChatTitle) els.miniChatTitle.textContent = inRoom ? state.currentRoom.name : "گفتگو";
+    if (els.miniChatJoin) els.miniChatJoin.style.display = inRoom ? "none" : "";
+    if (els.miniChatMsgsSlot) els.miniChatMsgsSlot.style.display = inRoom ? "" : "none";
+    if (els.miniChatInputSlot) els.miniChatInputSlot.style.display = inRoom ? "" : "none";
+    if (inRoom && els.chatMessages) els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  }
+  function toggleMiniChatSize() {
+    if (!els.miniChat) return;
+    var large = els.miniChat.classList.toggle("large");
+    try { localStorage.setItem(MINI_CHAT_SIZE_KEY, large ? "large" : "small"); } catch (e) {}
+  }
+  // جای پیش‌فرض: پایین‌راست، بالای نوار کنترل (مثل دکمه چت)؛ یا جای ذخیره‌شده
+  function applyMiniChatPosition() {
+    if (!els.miniChat) return;
+    if (miniChatPos) {
+      els.miniChat.style.left = miniChatPos.x + "%";
+      els.miniChat.style.top = miniChatPos.y + "%";
+      els.miniChat.style.right = "auto";
+      els.miniChat.style.bottom = "auto";
+      return;
+    }
+    els.miniChat.style.left = "";
+    els.miniChat.style.top = "";
+    els.miniChat.style.right = "12px";
+    var controls = document.getElementById("controls");
+    els.miniChat.style.bottom = ((controls ? controls.offsetHeight : 120) + 10) + "px";
+  }
+  function resetMiniChatPosition() {
+    miniChatPos = null;
+    try { localStorage.removeItem(MINI_CHAT_POS_KEY); } catch (e) {}
+    applyMiniChatPosition();
+  }
+  // کشیدن پنل از روی هدر — همان الگوی زیرنویس: Pointer Events، آستانه ۸px، موقعیت درصدی
+  function bindMiniChatDrag() {
+    var header = els.miniChatHeader;
+    var panel = els.miniChat;
+    var wrap = document.getElementById("playerWrap");
+    if (!header || !panel || !wrap) return;
+    var startX = 0, startY = 0, offX = 0, offY = 0, dragging = false;
+    function isLocked() { return wrap.classList.contains("locked"); }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+    header.addEventListener("pointerdown", function (e) {
+      if (isLocked() || !miniChatOpen) return;
+      if (e.target.closest("button")) return;
+      e.preventDefault();
+      try { header.setPointerCapture(e.pointerId); } catch (err) {}
+      var r = panel.getBoundingClientRect();
+      startX = e.clientX; startY = e.clientY;
+      offX = e.clientX - r.left; offY = e.clientY - r.top;
+      dragging = false;
+    });
+    header.addEventListener("pointermove", function (e) {
+      var dx = e.clientX - startX, dy = e.clientY - startY;
+      if (!dragging && Math.sqrt(dx * dx + dy * dy) > 8) dragging = true;
+      if (!dragging) return;
+      var wr = wrap.getBoundingClientRect();
+      var pr = panel.getBoundingClientRect();
+      if (!wr.width || !wr.height) return;
+      // کادر پنل کامل داخل قاب بماند و زیر نوار کنترل‌های دیده‌شده نرود
+      var maxLeft = Math.max(0, wr.width - pr.width - 4);
+      var maxTop = wr.height - pr.height - 4;
+      var controls = wrap.querySelector(".controls");
+      if (controls && !controls.classList.contains("hidden")) {
+        var cr = controls.getBoundingClientRect();
+        if (cr.height > 0) maxTop = Math.min(maxTop, cr.top - wr.top - pr.height - 4);
+      }
+      var left = clamp(e.clientX - offX - wr.left, 4, Math.max(4, maxLeft));
+      var top = clamp(e.clientY - offY - wr.top, 4, Math.max(4, maxTop));
+      miniChatPos = { x: Math.round((left / wr.width) * 1000) / 10, y: Math.round((top / wr.height) * 1000) / 10 };
+      panel.style.left = miniChatPos.x + "%";
+      panel.style.top = miniChatPos.y + "%";
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+      e.preventDefault();
+    });
+    function endDrag() {
+      if (dragging) {
+        dragging = false;
+        try { localStorage.setItem(MINI_CHAT_POS_KEY, JSON.stringify(miniChatPos)); } catch (err) {}
+      }
+    }
+    header.addEventListener("pointerup", endDrag);
+    header.addEventListener("pointercancel", endDrag);
+    header.addEventListener("dblclick", function () {
+      if (isLocked()) return;
+      resetMiniChatPosition();
+    });
+  }
+  // پیوستن از داخل پنل (اتاق عمومی): از همان مسیر عمومی دکمه پیوستن کارت استفاده می‌شود
+  function joinFromMiniChat() {
+    var name = els.miniChatRoomInput ? els.miniChatRoomInput.value.trim() : "";
+    if (!name) { if (els.miniChatRoomInput) els.miniChatRoomInput.focus(); return; }
+    if (els.joinRoomId) els.joinRoomId.value = name;
+    if (els.joinRoomBtn) els.joinRoomBtn.click();
   }
 
   // ---------- ابزار MQTT ----------
@@ -639,7 +767,7 @@
     pushHistory(msg);
     if (state.loadingHistory) return;
     appendMessage(msg);
-    if (!msg.system && msg.senderId !== state.myClientId) { showChatToast(msg.senderName, msg.text); notifyChatFab(); }
+    if (!msg.system && msg.senderId !== state.myClientId) { showChatToast(msg.senderName, msg.text); if (!miniChatOpen) notifyChatFab(); }
   }
 
   function onControl(data) {
@@ -734,7 +862,9 @@
     setStatus(asHost ? ("اتاق «" + name + "» ساخته شد. شما میزبان هستید.") : ("به اتاق «" + name + "» پیوستید."));
     if (asHost) appendSystem(state.userName + " اتاق را ایجاد کرد.");
     if (window.collapseSubtitleCard) { try { window.collapseSubtitleCard(); } catch (e) {} }
-    if (els.roomsCard) { try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
+    // وقتی پنل کوچک باز است (مثلاً در تمام‌صفحه)، صفحه را به کارت اتاق اسکرول نکن
+    if (!miniChatOpen && !document.fullscreenElement && !document.webkitFullscreenElement && els.roomsCard) { try { els.roomsCard.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
+    if (miniChatOpen) syncMiniChat();
     startHeartbeat();
   }
   function cleanupJoin() {
@@ -835,6 +965,7 @@
     if (state.loadingTimer) { clearTimeout(state.loadingTimer); state.loadingTimer = null; }
     if (state.abandonCheckTimer) { clearTimeout(state.abandonCheckTimer); state.abandonCheckTimer = null; }
     hideCurrentRoom();
+    if (miniChatOpen) syncMiniChat();
   }
 
   // ---------- پیام ----------
@@ -1006,6 +1137,40 @@
       document.addEventListener("fullscreenchange", positionChatFab);
       document.addEventListener("webkitfullscreenchange", positionChatFab);
     }
+    // پنل چت کوچک روی فیلم
+    els.miniChat = $("#miniChat");
+    els.miniChatHeader = $("#miniChatHeader");
+    els.miniChatTitle = $("#miniChatTitle");
+    els.miniChatSizeBtn = $("#miniChatSizeBtn");
+    els.miniChatCloseBtn = $("#miniChatCloseBtn");
+    els.miniChatJoin = $("#miniChatJoin");
+    els.miniChatRoomInput = $("#miniChatRoomInput");
+    els.miniChatJoinBtn = $("#miniChatJoinBtn");
+    els.miniChatMsgsSlot = $("#miniChatMsgsSlot");
+    els.miniChatInputSlot = $("#miniChatInputSlot");
+    els.chatInputRow = $("#chatInputRow");
+    if (els.chatMessages && els.chatInputRow) {
+      chatHome = {
+        msgParent: els.chatMessages.parentNode, msgNext: els.chatMessages.nextSibling,
+        rowParent: els.chatInputRow.parentNode, rowNext: els.chatInputRow.nextSibling
+      };
+    }
+    try { if (localStorage.getItem(MINI_CHAT_SIZE_KEY) === "large" && els.miniChat) els.miniChat.classList.add("large"); } catch (e) {}
+    if (els.miniChat) {
+      // لمس پنل نباید ویدیو را pause کند (هندلرهای پخش روی خود ویدیو هستند)
+      els.miniChat.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+      els.miniChat.addEventListener("click", function (e) { e.stopPropagation(); });
+      var repositionMiniChat = function () { if (miniChatOpen && !miniChatPos) applyMiniChatPosition(); };
+      window.addEventListener("resize", repositionMiniChat);
+      document.addEventListener("fullscreenchange", repositionMiniChat);
+      document.addEventListener("webkitfullscreenchange", repositionMiniChat);
+    }
+    if (els.miniChatSizeBtn) els.miniChatSizeBtn.addEventListener("click", function (e) { e.stopPropagation(); toggleMiniChatSize(); });
+    if (els.miniChatCloseBtn) els.miniChatCloseBtn.addEventListener("click", function (e) { e.stopPropagation(); closeMiniChat(); });
+    if (els.miniChatJoinBtn) els.miniChatJoinBtn.addEventListener("click", joinFromMiniChat);
+    if (els.miniChatRoomInput) els.miniChatRoomInput.addEventListener("keydown", function (e) { if (e.key === "Enter") joinFromMiniChat(); });
+    bindMiniChatDrag();
+
     if (els.leaveRoomBtn) els.leaveRoomBtn.addEventListener("click", function () { leaveRoom(false); });
     if (els.copyInviteBtn) els.copyInviteBtn.addEventListener("click", function () {
       if (!els.inviteLink) return;

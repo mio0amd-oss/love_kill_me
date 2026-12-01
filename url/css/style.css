@@ -331,6 +331,60 @@ select { min-width: 120px; }
 /* وقتی صفحه قفل است، دکمه چت هم مثل بقیه کنترل‌ها لمس نمی‌شود */
 #playerWrap.locked #chatFab.notify, #playerWrap.locked #chatFab { pointer-events: none; }
 
+/* پنل چت کوچک شناور روی فیلم: همان نقطه دکمه چت، قابل کشیدن و کوچیک/بزرگ */
+.mini-chat {
+  position: absolute;
+  right: 12px;
+  bottom: 132px;
+  z-index: 10;
+  width: 260px; height: 180px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 60px);
+  display: flex; flex-direction: column;
+  background: rgba(10,10,16,.88);
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 28px rgba(0,0,0,.5);
+  backdrop-filter: blur(4px);
+  font-size: 13px;
+  color: var(--text);
+}
+.mini-chat.hidden { display: none; }
+.mini-chat.large { width: 340px; height: 300px; }
+.mini-chat-header {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px;
+  background: rgba(255,255,255,.08);
+  cursor: grab;
+  touch-action: none;
+  user-select: none; -webkit-user-select: none;
+}
+.mini-chat-header:active { cursor: grabbing; }
+.mini-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mini-chat-btn {
+  width: 26px; height: 26px; flex: none;
+  border-radius: 7px; border: 1px solid rgba(255,255,255,.25);
+  background: rgba(255,255,255,.08); color: #fff;
+  cursor: pointer; font-size: 14px; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.mini-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px; gap: 6px; }
+.mini-chat-join { display: flex; gap: 6px; }
+.mini-chat-join input {
+  flex: 1; min-width: 0; padding: 7px 8px; border-radius: 8px;
+  border: 1px solid var(--border); background: rgba(0,0,0,.35); color: var(--text);
+}
+.mini-chat-msgs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mini-chat-msgs .chat-messages { flex: 1; height: auto; min-height: 0; }
+.mini-chat-input { display: flex; gap: 6px; }
+.mini-chat-input input {
+  flex: 1; min-width: 0; padding: 7px 8px; border-radius: 8px;
+  border: 1px solid var(--border); background: rgba(0,0,0,.35); color: var(--text);
+}
+/* وقتی صفحه قفل است، پنل چت هم لمس نمی‌شود */
+#playerWrap.locked .mini-chat { pointer-events: none; }
+
 .controls {
   position: absolute;
   left: 0; right: 0; bottom: 0;

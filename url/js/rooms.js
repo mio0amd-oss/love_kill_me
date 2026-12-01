@@ -587,7 +587,7 @@
       // وصل دوباره: حضور و ادعای میزبانی را تازه کن (اشتراک‌ها را Paho خودش برمی‌گرداند)
       if (state.currentRoom) {
         publishMyPresence();
-        if (state.isHost) publishHostClaim();
+        if (state.isHost) { publishHostClaim(); publishRoomInfo(); }
       }
     };
     client.connect({
@@ -716,7 +716,11 @@
       state.abandonCheckTimer = null;
       const ww = state.joinWait;
       if (!ww || !ww.info) return;
-      if (isRoomAbandoned()) {
+      // اگر فهرست عمومی همین اتاق را تازه تبلیغ می‌کند، کسی زنده توش است؛
+      // حتی اگر پیام حضورش هنوز نرسیده باشد، اتاق را حذف نکن (باگ زامبی)
+      const dirEntry = state.directory.get(hashName(ww.name));
+      const dirFresh = !!(dirEntry && dirEntry.updatedAt && Date.now() - dirEntry.updatedAt <= DIRECTORY_STALE_MS);
+      if (isRoomAbandoned() && !dirFresh) {
         // اتاق ۱۵ دقیقه است که هیچ‌کس توش نیست: کامل حذفش کن
         deleteRoomTopics(state.roomBase, ww.name);
         forgetRoom(ww.name);
@@ -739,7 +743,7 @@
       } else {
         finishJoin(ww.name, ww.info.type, ww.password);
       }
-    }, 1000);
+    }, 3000);
   }
   function finishJoin(name, type, password) {
     const w = state.joinWait;
@@ -819,6 +823,7 @@
     setTimeout(function () {
       if (!state.currentRoom || state.isHost || state.hostId) return;
       publishHostClaim();
+      publishRoomInfo();
       setStatus("میزبان قبلی رفت؛ شما میزبان اتاق شدید.");
     }, 600 + Math.random() * 900);
   }
@@ -905,12 +910,22 @@
     publish(state.roomBase + "/members/" + state.myClientId,
       { id: state.myClientId, name: state.userName, at: Date.now(), muted: !!state.amMuted }, true, 1);
   }
+  // اطلاعات اتاق (/info) را دوباره منتشر کن — اگر janitor اشتباهی آن را پاک
+  // کرده باشد، اتاق «زامبی» می‌شود: در فهرست دیده می‌شود ولی کسی نمی‌تواند
+  // به آن بپیوندد، چون پیوستن به /info نیاز دارد. میزبان با هر heartbeat آن
+  // را تازه می‌کند تا اتاق خودش را ترمیم کند.
+  function publishRoomInfo() {
+    if (!state.currentRoom || !state.roomBase) return;
+    const info = state.roomInfo || { name: state.currentRoom.name, type: state.currentRoom.type || "public", hostId: state.myClientId, createdAt: Date.now() };
+    publish(state.roomBase + "/info", { name: info.name, type: info.type || "public", hostId: info.hostId || state.myClientId, createdAt: info.createdAt || Date.now() }, true, 1);
+  }
   function startHeartbeat() {
     stopHeartbeat();
     state.heartbeatTimer = setInterval(function () {
       if (!state.currentRoom) return;
       publishMyPresence();
       publishDirectoryEntry();
+      if (state.isHost) publishRoomInfo();
     }, HEARTBEAT_MS);
     state.pruneTimer = setInterval(function () {
       if (!state.currentRoom) return;
@@ -1019,9 +1034,17 @@
       state.joinWait.timer = setTimeout(function () {
         const w = state.joinWait;
         if (!w || w.gotInfo) return;
-        setStatus("اتاق «" + name + "» یافت نشد. اگر می‌خواهید آن را بسازید، روی «ایجاد اتاق» بزنید.");
-        forgetRoom(name);
-        clearRetained(directoryTopic(name));
+        const dirEntry = state.directory.get(hashName(name));
+        const dirFresh = !!(dirEntry && dirEntry.updatedAt && Date.now() - dirEntry.updatedAt <= DIRECTORY_STALE_MS);
+        if (dirFresh) {
+          // اتاق در فهرست هست ولی اطلاعاتش نرسید (اتاق زامبیِ در حال ترمیم):
+          // ورودی فهرست را پاک نکن؛ چند ثانیه دیگر دوباره «پیوستن» را بزن
+          setStatus("اتاق «" + name + "» در فهرست هست ولی اطلاعاتش خوانده نشد؛ چند ثانیه دیگر دوباره «پیوستن» را بزن.");
+        } else {
+          setStatus("اتاق «" + name + "» یافت نشد. اگر می‌خواهید آن را بسازید، روی «ایجاد اتاق» بزنید.");
+          forgetRoom(name);
+          clearRetained(directoryTopic(name));
+        }
         cleanupJoin();
       }, 5000);
     });

@@ -555,10 +555,21 @@
       setMoviActive(true);
       populateMoviAudioTracks(tracks);
       if (hotSwap) {
-        try { els.movi.currentTime = swapTime; } catch (e) {}
+        // seek را فقط وقتی متادیتا آمده انجام بده؛ seek قبل از readyState=1
+        // نادیده گرفته می‌شود و فیلم از اول شروع می‌شود (باگ تست v36)
         try { nativeVideo.pause(); } catch (e) {}
-        if (wasPlaying) startMoviPlayback();
-        else els.playPauseBtn.innerHTML = ICONS.play;
+        const doSwap = function () {
+          try { els.movi.currentTime = swapTime; } catch (e) {}
+          if (wasPlaying) startMoviPlayback();
+          else els.playPauseBtn.innerHTML = ICONS.play;
+        };
+        if (els.movi.readyState >= 1) doSwap();
+        else {
+          let swapped = false;
+          const onMeta = function () { if (swapped) return; swapped = true; try { els.movi.removeEventListener("loadedmetadata", onMeta); } catch (e) {} doSwap(); };
+          els.movi.addEventListener("loadedmetadata", onMeta);
+          setTimeout(function () { if (swapped) return; swapped = true; try { els.movi.removeEventListener("loadedmetadata", onMeta); } catch (e) {} doSwap(); }, 5000);
+        }
       } else {
         startMoviPlayback();
       }
@@ -633,6 +644,7 @@
     els.playPauseBtn.innerHTML = ICONS.pause;
     m.play().then(function () {
       els.spinner.classList.remove("active");
+      els.bigPlayBtn.classList.add("hidden");
       setStatus("در حال پخش");
     }).catch(function (err) {
       els.spinner.classList.remove("active");

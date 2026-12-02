@@ -91,6 +91,7 @@
     pendingSeekTimer: null,
     remotePlayPending: false,  // play از راه دور در راه است؛ رویداد play بعدی پژواک است نه دستور کاربر
     remotePausePending: false, // pause از راه دور در راه است؛ رویداد pause بعدی پژواک است
+    syncGen: 0, // نسل همگام‌سازی؛ با هر ورود/خروج عوض می‌شود تا تایمرهای قدیمی روی ویدیوی جدید اثر نکنند
     directory: new Map() // اتاق‌های عمومی باز (فهرست مشترک روی بروکر)
   };
 
@@ -187,7 +188,8 @@
   function onDirectory(hash, data) {
     if (!hash) return;
     if (!data || !data.name) state.directory.delete(hash);
-    else state.directory.set(hash, data);
+    // تازگی ورودی را با ساعت همین گوشی بسنج، نه ساعت فرستنده
+    else state.directory.set(hash, { name: data.name, members: data.members, createdAt: data.createdAt, updatedAt: Date.now() });
     renderDirectory();
   }
   function renderDirectory() {
@@ -728,14 +730,14 @@
   function liveMemberCount() {
     const now = Date.now();
     let n = 0;
-    state.members.forEach(function (m) { if (m.at && now - m.at <= PRUNE_AFTER_MS) n++; });
+    state.members.forEach(function (m) { if ((m.seenAt || m.at) && now - (m.seenAt || m.at) <= PRUNE_AFTER_MS) n++; });
     return n;
   }
   // آخرین فعالیت اتاق: ساخت، آخرین ضربان عضو، یا آخرین پیام
   function roomLastActivity() {
     let last = 0;
     if (state.roomInfo && state.roomInfo.createdAt) last = Math.max(last, state.roomInfo.createdAt);
-    state.members.forEach(function (m) { if (m.at) last = Math.max(last, m.at); });
+    state.members.forEach(function (m) { var t = m.seenAt || m.at; if (t) last = Math.max(last, t); });
     state.messages.forEach(function (m) { if (m.timestamp) last = Math.max(last, m.timestamp); });
     return last;
   }
@@ -920,7 +922,10 @@
       return;
     }
     const isNew = !state.members.has(clientId);
-    state.members.set(clientId, { id: clientId, name: data.name || "کاربر", at: data.at || Date.now(), muted: !!data.muted });
+    // seenAt = زمان رسیدن پیام به همین گوشی؛ ساعت فرستنده ممکن است جلو/عقب
+    // باشد و اگر at او را برای زنده بودن حساب کنیم، با اختلاف ساعت چند
+    // دقیقه‌ای عضو زنده را مرده می‌بینیم و میزبان را عوض می‌کنیم
+    state.members.set(clientId, { id: clientId, name: data.name || "کاربر", at: data.at || Date.now(), seenAt: Date.now(), muted: !!data.muted });
     if (state.currentRoom) { renderMembers(); updateRoomHeader(); }
     if (isNew && state.isHost && clientId !== state.myClientId) {
       hostSay(data.name + " به اتاق پیوست.");
@@ -941,7 +946,7 @@
     state.seenMsgIds.add(data.id);
     if (state.myMsgIds.indexOf(data.id) === -1) state.myMsgIds.push(data.id);
     if (state.myMsgIds.length > MAX_MESSAGES * 2) state.myMsgIds = state.myMsgIds.slice(-MAX_MESSAGES);
-    const msg = { id: data.id, senderId: data.senderId, senderName: data.senderName || "کاربر", text: String(data.text || ""), timestamp: data.ts || Date.now(), system: !!data.system, deleted: false };
+    const msg = { id: data.id, senderId: data.senderId, senderName: data.senderName || "کاربر", text: String(data.text || ""), timestamp: Date.now(), system: !!data.system, deleted: false };
     pushHistory(msg);
     if (state.loadingHistory) return;
     appendMessage(msg);
@@ -1016,7 +1021,7 @@
       let changed = false;
       let hostGone = false;
       state.members.forEach(function (m, id) {
-        if (id !== state.myClientId && now - m.at > PRUNE_AFTER_MS) {
+        if (id !== state.myClientId && now - (m.seenAt || m.at) > PRUNE_AFTER_MS) {
           state.members.delete(id);
           changed = true;
           if (id === state.hostId) { state.hostId = null; hostGone = true; }
@@ -1034,6 +1039,7 @@
   // ---------- ساخت / پیوستن / ورود ----------
   function enterRoom(name, type, asHost, password) {
     state.joinWait = null;
+    state.syncGen++;
     state.currentRoom = { name: name, type: type, hostName: asHost ? state.userName : "", isHost: asHost, _password: password || "" };
     state.isHost = asHost;
     if (asHost) state.iAmHostEver = true;
@@ -1100,7 +1106,7 @@
     });
   }
 
-  function joinRoomByName(name, password, typeHint) {
+  function joinRoomByName(name, password, typeHint, retry) {
     if (!mqttReady()) return;
     name = (name || "").trim();
     if (!name) { setStatus("نام اتاق را وارد کنید."); return; }
@@ -1123,10 +1129,22 @@
           // اتاق در فهرست هست ولی اطلاعاتش نرسید (اتاق زامبیِ در حال ترمیم):
           // ورودی فهرست را پاک نکن؛ چند ثانیه دیگر دوباره «پیوستن» را بزن
           setStatus("اتاق «" + name + "» در فهرست هست ولی اطلاعاتش خوانده نشد؛ چند ثانیه دیگر دوباره «پیوستن» را بزن.");
-        } else {
-          setStatus("اتاق «" + name + "» یافت نشد. اگر می‌خواهید آن را بسازید، روی «ایجاد اتاق» بزنید.");
-          clearRetained(directoryTopic(name));
+          cleanupJoin();
+          return;
         }
+        if ((retry || 0) < 2) {
+          // شاید اتاق روی بروکر دیگری ساخته شده (دو گوشی روی دو سرور
+          // مختلف افتاده‌اند)؛ سرور بعدی را امتحان کن
+          setStatus("اتاق «" + name + "» پیدا نشد؛ در حال امتحان سرور دیگر...");
+          const next = (state.brokerIdx + 1) % BROKERS.length;
+          try { localStorage.setItem(BROKER_IDX_KEY, String(next)); } catch (e) {}
+          disconnectClient();
+          const r = (retry || 0) + 1;
+          setTimeout(function () { joinRoomByName(name, password, typeHint, r); }, 300);
+          return;
+        }
+        setStatus("اتاق «" + name + "» یافت نشد. اگر می‌خواهید آن را بسازید، روی «ایجاد اتاق» بزنید.");
+        clearRetained(directoryTopic(name));
         cleanupJoin();
       }, 3000);
     });
@@ -1171,6 +1189,7 @@
     state.lastSeekAppliedAt = 0;
     state.remotePlayPending = false;
     state.remotePausePending = false;
+    state.syncGen++;
     state.iAmHostEver = false;
     state.lastRemoteSeek = null;
     state.lastRemoteApplyAt = 0;
@@ -1390,6 +1409,8 @@
       waitForMediaReady(function () {
         var latest = state.pendingStateData || data;
         state.pendingStateData = null;
+        var curId = mediaIdOf(currentMediaInfo().src);
+        if (curId && latest.mediaId && curId !== latest.mediaId) return;
         cb(latest);
       });
       return;
@@ -1410,6 +1431,10 @@
         if (mediaLoadPending && mediaLoadPending.timer === timer) mediaLoadPending = null;
         var latest = state.pendingStateData || data;
         state.pendingStateData = null;
+        // اگر تا الان ویدیوی دیگری باز شده (میزبان فیلم را عوض کرده)،
+        // وضعیت قدیمی را روی فیلم جدید اعمال نکن
+        var curId = mediaIdOf(currentMediaInfo().src);
+        if (curId && latest.mediaId && curId !== latest.mediaId) return;
         // حتی اگر بعد از ۲۰ ثانیه هنوز آماده نبود، وضعیت را دور نینداز:
         // applyPlaybackState خودش تا آمدن متادیتا صبر می‌کند
         cb(latest);
@@ -1433,6 +1458,7 @@
   // سرعت را کمی تغییر بده؛ بیشتر از ۱٫۵ ثانیه مستقیم seek کن
   function applyPlaybackState(data) {
     if (state.iAmHostEver) return; // میزبان هیچ‌وقت وضعیت پخش دیگری را اعمال نمی‌کند
+    var gen0 = state.syncGen;
     var video = mediaElement();
     if (!video) return;
     // یوتیوب با iframe خودش پخش می‌شود و از بیرون قابل seek/pause نیست
@@ -1461,7 +1487,11 @@
       var done = false;
       var retry = function () {
         if (done) return; done = true;
-        applyPlaybackState(state.roomState || data);
+        if (gen0 !== state.syncGen) return; // تا الان از اتاق خارج شده‌ام یا اتاق دیگری باز کرده‌ام
+        // تازه‌ترین وضعیت را اعمال کن (نه لزوماً همان داده‌ای که این اعمال را شروع کرد)
+        var next = state.roomState;
+        if (!next || (data.at || 0) > (next.at || 0)) next = data;
+        applyPlaybackState(next || data);
       };
       var onMeta = function () { try { v.removeEventListener("loadedmetadata", onMeta); } catch (e) {} retry(); };
       try { v.addEventListener("loadedmetadata", onMeta); } catch (e) {}
@@ -1490,6 +1520,7 @@
           if (state.pendingSeekTimer) clearTimeout(state.pendingSeekTimer);
           state.pendingSeekTimer = setTimeout(function () {
             state.pendingSeekTimer = null;
+            if (gen0 !== state.syncGen) return; // تا الان اتاق عوض شده
             var p = state.pendingSeekTarget; state.pendingSeekTarget = null;
             if (!p) return;
             var v2 = mediaElement();
@@ -1509,6 +1540,7 @@
           // این دستور رسیده باشد، وگرنه عضو را به تایم قدیمی برمی‌گرداند
           (function (appliedTarget, appliedLocalAt, appliedPlaying, appliedRate) {
             setTimeout(function () {
+              if (gen0 !== state.syncGen) return; // تا الان اتاق عوض شده
               var v2 = mediaElement();
               if (!v2 || !mediaReady()) return;
               var t2 = appliedTarget;
@@ -1551,7 +1583,7 @@
     // رویداد فوری قدیمی (/sync) را هم از همان اصلاح اختلاف عبور بده
     var video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
     var playing = action === "play" ? true : action === "pause" ? false : (video ? !video.paused : true);
-    applyPlaybackState({ playing: playing, position: time || 0, rate: state.roomRate || 1, updatedAt: Date.now() });
+    applyPlaybackState({ playing: playing, position: time || 0, rate: state.roomRate || 1, updatedAt: Date.now(), at: Date.now() });
   }
   function bindVideoSync() {
     [document.getElementById("video"), document.getElementById("moviPlayer")].forEach(function (video) {

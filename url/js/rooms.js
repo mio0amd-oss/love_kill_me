@@ -19,8 +19,6 @@
     roomType: null,
     roomPassword: null,
     createRoomBtn: null,
-    refreshRoomsBtn: null,
-    publicRooms: null,
     joinRoomId: null,
     joinRoomPassword: null,
     joinRoomBtn: null,
@@ -88,6 +86,11 @@
     iAmHostEver: false,    // این گوشی در این اتاق میزبان شده؛ هیچ‌وقت وضعیت پخش دیگری را اعمال نمی‌کند
     lastRemoteSeek: null,  // {time, at} — آخرین seek اعمال‌شده از روی دستور میزبان
     lastRemoteApplyAt: 0,  // آخرین باری که وضعیت میزبان روی پخش اعمال شد
+    lastSeekAppliedAt: 0,  // آخرین باری که یک seek از راه دور واقعاً اعمال شد (برای ادغام seekهای پشت سر هم)
+    pendingSeekTarget: null, // {time, playing, rate} — تازه‌ترین seek معلقِ ادغام‌شده
+    pendingSeekTimer: null,
+    remotePlayPending: false,  // play از راه دور در راه است؛ رویداد play بعدی پژواک است نه دستور کاربر
+    remotePausePending: false, // pause از راه دور در راه است؛ رویداد pause بعدی پژواک است
     directory: new Map() // اتاق‌های عمومی باز (فهرست مشترک روی بروکر)
   };
 
@@ -165,51 +168,6 @@
     recent.push(Date.now());
     rateBuckets.set(clientId, recent);
     return true;
-  }
-
-  // ---------- اتاق‌های اخیر ----------
-  function getRecentRooms() {
-    try { return JSON.parse(localStorage.getItem("urlplayer:recentRooms") || "[]"); } catch (e) { return []; }
-  }
-  function rememberRoom(name, type) {
-    try {
-      let list = getRecentRooms().filter(r => r.name !== name);
-      list.unshift({ name: name, type: type || "public", at: Date.now() });
-      list = list.slice(0, 8);
-      localStorage.setItem("urlplayer:recentRooms", JSON.stringify(list));
-    } catch (e) {}
-  }
-  // فراموش کردن اتاق از فهرست اخیر (وقتی معلوم شد اتاق دیگر وجود ندارد)
-  function forgetRoom(name) {
-    try {
-      const list = getRecentRooms().filter(r => r.name !== name);
-      localStorage.setItem("urlplayer:recentRooms", JSON.stringify(list));
-    } catch (e) {}
-    renderRecentRooms();
-  }
-  function renderRecentRooms() {
-    if (!els.publicRooms) return;
-    const list = getRecentRooms();
-    els.publicRooms.innerHTML = "";
-    if (!list.length) {
-      els.publicRooms.innerHTML = '<div class="hint">هنوز اتاقی نساخته‌اید یا به اتاقی نپیوسته‌اید. نام اتاق را بنویسید و بپیوندید.</div>';
-      return;
-    }
-    list.forEach(function (r) {
-      const div = document.createElement("div");
-      div.className = "room-card";
-      div.innerHTML =
-        '<div class="room-card-title">' + Utils.escapeHtml(r.name) + '</div>' +
-        '<div class="room-card-meta">' + (r.type === "private" ? "خصوصی" : "عمومی") + '</div>' +
-        '<div class="row" style="margin-top:8px;">' +
-        '<button class="btn small">پیوستن</button>' +
-        '</div>';
-      div.querySelector("button").addEventListener("click", function () {
-        const pw = (els.joinRoomPassword && els.joinRoomPassword.value) ? els.joinRoomPassword.value : "";
-        joinRoomByName(r.name, pw, r.type);
-      });
-      els.publicRooms.appendChild(div);
-    });
   }
 
   // ---------- فهرست عمومی اتاق‌های باز ----------
@@ -705,6 +663,15 @@
     });
   }
   function disconnectClient() {
+    softDisconnect();
+    try { if (state.client) state.client.disconnect(); } catch (e) {}
+    state.client = null;
+    state.connecting = false;
+  }
+  // قطع نرم: تایمرها و وضعیت اتاق را پاک کن ولی اتصال بروکر را نگه دار تا
+  // پیوستن بعدی (و فهرست عمومی) نیاز به وصل دوباره نداشته باشد — اتصال از
+  // اولِ باز شدن صفحه برقرار است و پیوستن فقط اشتراک عوض می‌کند
+  function softDisconnect() {
     stopHeartbeat();
     if (state.stateTimer) { clearInterval(state.stateTimer); state.stateTimer = null; }
     if (state.loadingTimer) { clearTimeout(state.loadingTimer); state.loadingTimer = null; }
@@ -714,8 +681,6 @@
       if (state.joinWait.joinTimer) clearTimeout(state.joinWait.joinTimer);
       state.joinWait = null;
     }
-    try { if (state.client) state.client.disconnect(); } catch (e) {}
-    state.client = null;
     state.connecting = false;
     state.roomBase = null;
   }
@@ -807,7 +772,7 @@
   function proceedAfterInfo() {
     const w = state.joinWait;
     if (!w || !w.info) return;
-    // پیام‌های retained اعضا و چت ممکن است کمی بعد از info برسند؛ یک ثانیه
+    // پیام‌های retained اعضا و چت ممکن است کمی بعد از info برسند؛ ۱٫۵ ثانیه
     // صبر می‌کنیم تا معلوم شود اتاق واقعاً خالی و قدیمی است یا نه.
     if (state.abandonCheckTimer) clearTimeout(state.abandonCheckTimer);
     state.abandonCheckTimer = setTimeout(function () {
@@ -821,7 +786,6 @@
       if (isRoomAbandoned() && !dirFresh) {
         // اتاق ۱۵ دقیقه است که هیچ‌کس توش نیست: کامل حذفش کن
         deleteRoomTopics(state.roomBase, ww.name);
-        forgetRoom(ww.name);
         if (ww.asCreate) {
           // سازنده می‌خواست اتاق را بسازد: بعد از پاک کردن بقایای قدیمی، تازه بساز
           state.joinWait = null;
@@ -841,7 +805,7 @@
       } else {
         finishJoin(ww.name, ww.info.type, ww.password);
       }
-    }, 3000);
+    }, 1500);
   }
   function finishJoin(name, type, password) {
     const w = state.joinWait;
@@ -884,6 +848,11 @@
       if (prevHost !== data.id) { state.lastStateVersion = null; state.roomState = null; }
       state.isHost = (data.id === state.myClientId);
       if (state.isHost) state.iAmHostEver = true;
+      else if (wasHost) {
+        // میزبانی را به دیگری دادم (مثلاً او پخش را دست زد): حالا دنبال‌کننده‌ام،
+        // وگرنه دستور میزبان جدید را هیچ‌وقت قبول نمی‌کردم
+        state.iAmHostEver = false;
+      }
       if (state.currentRoom) {
         state.currentRoom.isHost = state.isHost;
         state.currentRoom.hostName = data.name || state.currentRoom.hostName;
@@ -914,6 +883,15 @@
     state.currentRoom.hostName = state.userName;
     updateRoomHeader();
     renderMembers();
+  }
+  // کنترل پخش دست کسی است که آخرین بار آن را دست زده: اگر عضو هستم و خودم
+  // پخش را تغییر دادم، میزبان می‌شوم تا دستورم به همه برسد
+  function takeHostControl() {
+    if (!state.currentRoom || !state.roomBase || state.isHost) return;
+    publishHostClaim();
+    if (state.roomInfo) state.roomInfo.hostId = state.myClientId;
+    publishRoomInfo();
+    setStatus("کنترل پخش دست شما افتاد.");
   }
   function maybeClaimHost() {
     if (!state.currentRoom || state.isHost) return;
@@ -1071,12 +1049,10 @@
       renderMessages(true);
       // اگر اتاق میزبانی ندارد (مثلاً اطلاعات قدیمی مانده)، قدیمی‌ترین عضو میزبان می‌شود
       if (!state.hostId) maybeClaimHost();
-    }, 1500);
+    }, 800);
     renderCurrentRoom();
     renderMembers();
     renderMessages(true);
-    rememberRoom(name, type);
-    renderRecentRooms();
     setStatus(asHost ? ("اتاق «" + name + "» ساخته شد. شما میزبان هستید.") : ("به اتاق «" + name + "» پیوستید."));
     if (asHost) appendSystem(state.userName + " اتاق را ایجاد کرد.");
     if (window.collapseSubtitleCard) { try { window.collapseSubtitleCard(); } catch (e) {} }
@@ -1091,7 +1067,7 @@
     publishDirectoryEntry();
   }
   function cleanupJoin() {
-    disconnectClient();
+    softDisconnect();
     resetRoomState();
   }
 
@@ -1104,7 +1080,7 @@
     state.userName = sanitizeName(els.userName ? els.userName.value : state.userName);
     if (els.userName) els.userName.value = state.userName;
     if (state.currentRoom) leaveRoom(true);
-    disconnectClient();
+    softDisconnect();
     setStatus("در حال ایجاد اتاق «" + name + "»...");
     connectToBroker(function () {
       const base = topicBase(name);
@@ -1120,7 +1096,7 @@
         state.roomInfo = info;
         publishHostClaim();
         enterRoom(name, type, true, password);
-      }, 1800);
+      }, 1000);
     });
   }
 
@@ -1131,7 +1107,7 @@
     state.userName = sanitizeName(els.userName ? els.userName.value : state.userName);
     if (els.userName) els.userName.value = state.userName;
     if (state.currentRoom) leaveRoom(true);
-    disconnectClient();
+    softDisconnect();
     setStatus("در حال پیوستن به اتاق «" + name + "»...");
     connectToBroker(function () {
       const base = topicBase(name);
@@ -1149,11 +1125,10 @@
           setStatus("اتاق «" + name + "» در فهرست هست ولی اطلاعاتش خوانده نشد؛ چند ثانیه دیگر دوباره «پیوستن» را بزن.");
         } else {
           setStatus("اتاق «" + name + "» یافت نشد. اگر می‌خواهید آن را بسازید، روی «ایجاد اتاق» بزنید.");
-          forgetRoom(name);
           clearRetained(directoryTopic(name));
         }
         cleanupJoin();
-      }, 5000);
+      }, 3000);
     });
   }
 
@@ -1175,13 +1150,12 @@
         state.myMsgIds.slice().forEach(function (id) { clearRetained(base + "/chat/" + id); });
       }
     }
-    disconnectClient();
+    softDisconnect();
     if (!silent) {
       if (membersCount <= 1) setStatus("اتاق «" + room.name + "» حذف شد.");
       else setStatus("از اتاق خارج شدید.");
     }
     resetRoomState();
-    renderRecentRooms();
   }
   function resetRoomState() {
     stopHeartbeat();
@@ -1192,6 +1166,11 @@
     state.lastStateVersion = null;
     state.pendingStateData = null;
     state.lastSeekSent = null;
+    if (state.pendingSeekTimer) { clearTimeout(state.pendingSeekTimer); state.pendingSeekTimer = null; }
+    state.pendingSeekTarget = null;
+    state.lastSeekAppliedAt = 0;
+    state.remotePlayPending = false;
+    state.remotePausePending = false;
     state.iAmHostEver = false;
     state.lastRemoteSeek = null;
     state.lastRemoteApplyAt = 0;
@@ -1295,12 +1274,15 @@
     // وگرنه عضو میزبان را عقب می‌کشید و میزبان دوباره عضو را جلو می‌برد.
     // (پرچم ۳۰۰ میلی‌ثانیه‌ای قبلی برای seek کندِ فایل راه‌دور کم بود)
     if (action === "seek") {
-      if (state.lastRemoteSeek && Date.now() - state.lastRemoteSeek.at < 5000 && Math.abs(t - state.lastRemoteSeek.time) < 1.5) return;
+      if (!state.isHost && state.lastRemoteSeek && Date.now() - state.lastRemoteSeek.at < 5000 && Math.abs(t - state.lastRemoteSeek.time) < 1.5) return;
       if (state.lastSeekSent && Math.abs(t - state.lastSeekSent.time) < 0.5 && Date.now() - state.lastSeekSent.at < 800) return;
       state.lastSeekSent = { time: t, at: Date.now() };
-    } else if (state.lastRemoteApplyAt && Date.now() - state.lastRemoteApplyAt < 2000) {
-      return;
     }
+    // (پژواک play/pause از راه دور با پرچم‌های remotePlayPending و
+    // remotePausePending گرفته می‌شود، نه با پنجره زمانی — وگرنه دستور
+    // واقعی کاربر تا چند ثانیه بعد از هر دستور میزبان خورده می‌شد)
+    // کنترل پخش دست کسی است که آخرین بار آن را دست زده
+    if (!state.isHost) takeHostControl();
     publish(state.roomBase + "/sync", { senderId: state.myClientId, action: action, time: t, ts: Date.now() }, false, 0);
     if (state.isHost) publishState(); // وضعیت retained را هم همان لحظه تازه کن
   }
@@ -1375,6 +1357,7 @@
       state.lastStateVersion = data.v;
     }
     state.roomState = data;
+    state.roomState.at = Date.now(); // زمان رسیدن (ساعت همین گوشی) برای تشخیص تازه‌ترین وضعیت
     if (!state.currentRoom) {
       // هنوز وارد اتاق نشده‌ام، ولی ویدیوی میزبان را همان لحظه شروع کن تا
       // لودش با دست‌به‌دست شدنِ اتاق هم‌زمان شود، نه بعد از آن؛ فقط برای
@@ -1449,6 +1432,7 @@
   // اصلاح اختلاف زمانی: کمتر از ۰٫۲۵ ثانیه هیچ‌کاری نکن؛ ۰٫۲۵ تا ۱٫۵ ثانیه
   // سرعت را کمی تغییر بده؛ بیشتر از ۱٫۵ ثانیه مستقیم seek کن
   function applyPlaybackState(data) {
+    if (state.iAmHostEver) return; // میزبان هیچ‌وقت وضعیت پخش دیگری را اعمال نمی‌کند
     var video = mediaElement();
     if (!video) return;
     // یوتیوب با iframe خودش پخش می‌شود و از بیرون قابل seek/pause نیست
@@ -1458,10 +1442,21 @@
     var hasSrc = false;
     try { hasSrc = !!(video.currentSrc || video.src); } catch (e) {}
     if (!hasSrc) return;
-    // اگر هنوز متادیتا نیامده، seek کردنِ الان (قبل از loadedmetadata) در
-    // ویدیوی معمولی نادیده گرفته می‌شود؛ پس تا آماده شدن صبر کن و بعد با
-    // تازه‌ترین وضعیت اتاق دوباره اعمال کن
+    var playing = !!data.playing;
+    // اگر هنوز متادیتا نیامده، پخش/توقف را همین لحظه اعمال کن (حتی قبل از
+    // متادیتا)؛ فقط seek نیاز به متادیتا دارد و تا آماده شدن صبر می‌کند —
+    // وگرنه دستور pause میزبان تا چند ثانیه روی عضو اثر نمی‌کرد
     if (!mediaReady()) {
+      try {
+        if (playing && video.paused) {
+          state.remotePlayPending = true;
+          var p0 = video.play();
+          if (p0 && p0.catch) p0.catch(function () { state.remotePlayPending = false; });
+        } else if (!playing && !video.paused) {
+          state.remotePausePending = true;
+          video.pause();
+        }
+      } catch (e) {}
       var v = video;
       var done = false;
       var retry = function () {
@@ -1473,7 +1468,6 @@
       setTimeout(function () { try { v.removeEventListener("loadedmetadata", onMeta); } catch (e) {} retry(); }, 8000);
       return;
     }
-    var playing = !!data.playing;
     var rate = (isFinite(data.rate) && data.rate > 0) ? data.rate : 1;
     var target = data.position || 0;
     if (playing && data.updatedAt) {
@@ -1487,23 +1481,50 @@
     state.lastRemoteApplyAt = Date.now();
     try {
       if (adrift > 1.5) {
-        state.lastRemoteSeek = { time: target, at: Date.now() };
-        try { video.currentTime = target; } catch (e) {}
-        // اگر seek واقعاً اعمال نشد (مثلاً movi هنوز در حال بافر بود)،
-        // ۱٫۵ ثانیه بعد با تازه‌ترین وضعیت یک بار دیگر تلاش کن
-        setTimeout(function () {
-          var v2 = mediaElement();
-          if (!v2 || !mediaReady()) return;
-          var t2 = target;
-          if (state.roomState && isFinite(state.roomState.position)) {
-            t2 = state.roomState.position || 0;
-            if (state.roomState.playing && state.roomState.updatedAt) {
-              var el2 = (Date.now() - state.roomState.updatedAt) / 1000;
-              if (el2 > 0 && el2 < 10) t2 += el2 * (state.roomState.rate || 1);
-            }
-          }
-          if (Math.abs(t2 - (v2.currentTime || 0)) > 2) { try { v2.currentTime = t2; } catch (e) {} }
-        }, 1500);
+        var nowMs = Date.now();
+        if (nowMs - (state.lastSeekAppliedAt || 0) < 700) {
+          // seek پشت سر هم (مثلاً کشیدن نوار پیشرفت): فقط تازه‌ترین هدف را
+          // نگه دار و ۲۵۰ میلی‌ثانیه بعد از آخرین دستور اعمال کن تا ویدیو
+          // با هر seek وسطی دوباره بافر نکند و عقب نیفتد
+          state.pendingSeekTarget = { time: target, playing: playing, rate: rate };
+          if (state.pendingSeekTimer) clearTimeout(state.pendingSeekTimer);
+          state.pendingSeekTimer = setTimeout(function () {
+            state.pendingSeekTimer = null;
+            var p = state.pendingSeekTarget; state.pendingSeekTarget = null;
+            if (!p) return;
+            var v2 = mediaElement();
+            if (!v2 || !mediaReady()) return;
+            state.lastSeekAppliedAt = Date.now();
+            state.lastRemoteSeek = { time: p.time, at: Date.now() };
+            try { v2.currentTime = p.time; } catch (e) {}
+            if (p.playing && v2.paused) { var pp = v2.play(); if (pp && pp.catch) pp.catch(function () {}); }
+            else if (!p.playing && !v2.paused) { try { v2.pause(); } catch (e) {} }
+          }, 250);
+        } else {
+          state.lastSeekAppliedAt = nowMs;
+          state.lastRemoteSeek = { time: target, at: nowMs };
+          try { video.currentTime = target; } catch (e) {}
+          // اگر seek واقعاً اعمال نشد (مثلاً movi هنوز در حال بافر بود)،
+          // ۱٫۵ ثانیه بعد یک بار دیگر تلاش کن — فقط با وضعیتی که بعد از
+          // این دستور رسیده باشد، وگرنه عضو را به تایم قدیمی برمی‌گرداند
+          (function (appliedTarget, appliedLocalAt, appliedPlaying, appliedRate) {
+            setTimeout(function () {
+              var v2 = mediaElement();
+              if (!v2 || !mediaReady()) return;
+              var t2 = appliedTarget;
+              if (appliedPlaying) t2 += 1.5 * appliedRate;
+              var rs = state.roomState;
+              if (rs && rs.at && rs.at > appliedLocalAt && isFinite(rs.position)) {
+                t2 = rs.position || 0;
+                if (rs.playing && rs.updatedAt) {
+                  var el2 = (Date.now() - rs.updatedAt) / 1000;
+                  if (el2 > 0 && el2 < 10) t2 += el2 * (rs.rate || 1);
+                }
+              }
+              if (Math.abs(t2 - (v2.currentTime || 0)) > 2) { try { v2.currentTime = t2; } catch (e) {} }
+            }, 1500);
+          })(target, nowMs, playing, rate);
+        }
       } else if (adrift > 0.25) {
         var nudged = rate * (1 + Math.max(-0.05, Math.min(0.05, drift * 0.08)));
         try { video.playbackRate = nudged; } catch (e) {}
@@ -1516,9 +1537,11 @@
         try { if (video.playbackRate !== rate) video.playbackRate = rate; } catch (e) {}
       }
       if (playing && video.paused) {
+        state.remotePlayPending = true;
         var p = video.play();
-        if (p && p.catch) p.catch(function () {});
+        if (p && p.catch) p.catch(function () { state.remotePlayPending = false; });
       } else if (!playing && !video.paused) {
+        state.remotePausePending = true;
         try { video.pause(); } catch (e) {}
       }
     } catch (e) {}
@@ -1534,8 +1557,18 @@
     [document.getElementById("video"), document.getElementById("moviPlayer")].forEach(function (video) {
       if (!video || video._roomsSyncBound) return;
       video._roomsSyncBound = true;
-      video.addEventListener("play", function () { if (!state.applyingRemoteSync) sendLocalSync("play"); });
-      video.addEventListener("pause", function () { if (!state.applyingRemoteSync) sendLocalSync("pause"); });
+      // پژواک play/pause از راه دور را با پرچم بگیر، نه با پنجره زمانی:
+      // اگر play از راه دور در راه بود، رویداد play بعدی پژواک همان است
+      video.addEventListener("play", function () {
+        state.remotePausePending = false;
+        if (state.remotePlayPending) { state.remotePlayPending = false; return; }
+        if (!state.applyingRemoteSync) sendLocalSync("play");
+      });
+      video.addEventListener("pause", function () {
+        state.remotePlayPending = false;
+        if (state.remotePausePending) { state.remotePausePending = false; return; }
+        if (!state.applyingRemoteSync) sendLocalSync("pause");
+      });
       video.addEventListener("seeked", function () { if (!state.applyingRemoteSync) sendLocalSync("seek"); });
       // seeking همان لحظه تغییر currentTime می‌آید (قبل از کامل شدن seek)؛
       // برای movi که seek را ناهمگام انجام می‌دهد مطمئن‌تر از seeked است
@@ -1552,8 +1585,6 @@
     els.roomType = $("#roomType");
     els.roomPassword = $("#roomPassword");
     els.createRoomBtn = $("#createRoomBtn");
-    els.refreshRoomsBtn = $("#refreshRoomsBtn");
-    els.publicRooms = $("#publicRooms");
     els.livePublicRooms = $("#livePublicRooms");
     els.joinRoomId = $("#joinRoomId");
     els.joinRoomPassword = $("#joinRoomPassword");
@@ -1591,7 +1622,6 @@
     }
 
     if (els.createRoomBtn) els.createRoomBtn.addEventListener("click", createRoom);
-    if (els.refreshRoomsBtn) els.refreshRoomsBtn.addEventListener("click", function () { renderRecentRooms(); renderDirectory(); connectDirectory(); });
     if (els.joinRoomBtn) els.joinRoomBtn.addEventListener("click", function () {
       const name = els.joinRoomId ? els.joinRoomId.value.trim() : "";
       const pw = els.joinRoomPassword ? els.joinRoomPassword.value : "";
@@ -1661,7 +1691,6 @@
       if (pwField) pwField.style.display = els.roomType.value === "private" ? "" : "none";
     });
 
-    renderRecentRooms();
     renderDirectory();
     connectDirectory();
     bindVideoSync();

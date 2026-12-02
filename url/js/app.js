@@ -103,6 +103,9 @@
   function media() { return state.moviActive ? els.movi : nativeVideo; }
   Object.defineProperty(els, "video", { get: function () { return media(); }, configurable: true });
   window.__urlPlayerMedia = media;
+  // آدرس اصلی ویدیوی در حال پخش (نه آدرس واسط پروکسی) — اتاق از همین
+  // برای یکی بودنِ هویت ویدیو در دو گوشی استفاده می‌کند
+  window.__urlPlayerCurrentUrl = function () { return state.currentUrl || ""; };
 
   function showError(msg, actionHtml) {
     els.errorBox.innerHTML = Utils.escapeHtml(msg) + (actionHtml ? '<div class="action">' + actionHtml + '</div>' : "");

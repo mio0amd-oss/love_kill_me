@@ -83,6 +83,9 @@
     stateVersion: 0,
     stateTimer: null,      // انتشار دوره‌ای وضعیت (فقط میزبان)
     roomRate: 1,
+    lastSeekSent: null,    // {time, at} — حذف تکرار seeked/seeking برای یک زمان
+    lastLoadAttempt: null, // {url, at} — آخرین باری که ویدیوی میزبان را بارگذاری کردیم
+    pendingStateData: null, // تازه‌ترین وضعیت رسیده، وقتی بارگذاری ویدیو هنوز تمام نشده
     directory: new Map() // اتاق‌های عمومی باز (فهرست مشترک روی بروکر)
   };
 
@@ -844,8 +847,8 @@
     if (state.currentRoom) { renderMembers(); updateRoomHeader(); }
     if (isNew && state.isHost && clientId !== state.myClientId) {
       hostSay(data.name + " به اتاق پیوست.");
-      const video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
-      if (video && video.currentSrc) sendLocalSync(video.paused ? "pause" : "play");
+      const info2 = currentMediaInfo();
+      if (info2.video && info2.src) sendLocalSync(info2.video.paused ? "pause" : "play");
     }
   }
 
@@ -899,7 +902,7 @@
   function onSync(data) {
     if (!data || !data.senderId || data.senderId === state.myClientId) return;
     if (state.hostId && data.senderId !== state.hostId) return;
-    if (data.ts && data.ts <= state.lastSyncTs) return;
+    if (data.ts && data.ts < state.lastSyncTs) return; // < نه <=: دو seek در یک میلی‌ثانیه نباید دومی را بیندازد
     state.lastSyncTs = data.ts || Date.now();
     applyRemoteSync(data.action, data.time || 0);
   }
@@ -1083,6 +1086,8 @@
     if (mediaLoadPending && mediaLoadPending.timer) { clearInterval(mediaLoadPending.timer); mediaLoadPending = null; }
     state.roomState = null;
     state.lastStateVersion = null;
+    state.pendingStateData = null;
+    state.lastSeekSent = null;
     state.roomRate = 1;
     state.currentRoom = null;
     state.isHost = false;
@@ -1172,9 +1177,17 @@
   // ---------- همگام‌سازی ویدیو ----------
   function sendLocalSync(action) {
     if (!state.currentRoom || !state.roomBase) return;
-    const video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
-    if (!video || !video.currentSrc) return;
-    publish(state.roomBase + "/sync", { senderId: state.myClientId, action: action, time: video.currentTime || 0, ts: Date.now() }, false, 0);
+    const info = currentMediaInfo();
+    if (!info.video || !info.src) return;
+    // seeked و seeking هر دو صدا زده می‌شوند (seeking همان لحظه تغییر
+    // currentTime می‌آید و برای movi که seek را ناهمگام انجام می‌دهد
+    // مطمئن‌تر است)؛ تکرارِ همان زمان را نفرست
+    const t = info.video.currentTime || 0;
+    if (action === "seek") {
+      if (state.lastSeekSent && Math.abs(t - state.lastSeekSent.time) < 0.5 && Date.now() - state.lastSeekSent.at < 800) return;
+      state.lastSeekSent = { time: t, at: Date.now() };
+    }
+    publish(state.roomBase + "/sync", { senderId: state.myClientId, action: action, time: t, ts: Date.now() }, false, 0);
     if (state.isHost) publishState(); // وضعیت retained را هم همان لحظه تازه کن
   }
   // ---------- همگام‌سازی Watch Party (مرحله اول) ----------
@@ -1182,13 +1195,38 @@
   // بقیه اعضا وضعیت را می‌گیرند و اختلاف زمانی را اصلاح می‌کنند.
   function currentMediaInfo() {
     var video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
+    // هویت ویدیو = آدرس اصلی‌ای که کاربر وارد کرده، نه آدرس واسط (پروکسی
+    // ورکر یا لینک مستقیم)؛ وگرنه دو گوشی برای یک فیلم دو هویت متفاوت
+    // می‌سازند و تازه‌وارد مدام ویدیو را از اول بارگذاری می‌کند
     var src = "";
-    try { src = (video && (video.currentSrc || video.src)) || ""; } catch (e) {}
+    try { if (window.__urlPlayerCurrentUrl) src = window.__urlPlayerCurrentUrl() || ""; } catch (e) {}
+    if (!src) { try { src = (video && (video.currentSrc || video.src)) || ""; } catch (e) {} }
     if (!src) {
       var u = document.getElementById("urlInput");
       if (u) src = u.value.trim();
     }
     return { src: src, video: video };
+  }
+  function mediaElement() {
+    return (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
+  }
+  // ویدیو آماده است؟ برای یوتیوب، قاب فعال کافی است؛ برای movi/native،
+  // داشتن src و (readyState>=1 یا duration مشخص یا currentTime>0).
+  // توجه: readyState خودِ movi تا وقتی پخش‌کننده‌اش در حالت loading است ۰ است.
+  function mediaReady() {
+    var wrap = document.getElementById("playerWrap");
+    if (wrap && wrap.classList.contains("yt-active")) return true;
+    var video = mediaElement();
+    if (!video) return false;
+    var src = "";
+    try { src = video.currentSrc || video.src || ""; } catch (e) {}
+    if (!src) return false;
+    var rs = 0; try { rs = video.readyState || 0; } catch (e) {}
+    if (rs >= 1) return true;
+    var dur = NaN; try { dur = video.duration; } catch (e) {}
+    if (isFinite(dur) && dur > 0) return true;
+    try { if (video.currentTime > 0) return true; } catch (e) {}
+    return false;
   }
   function mediaIdOf(src) {
     if (!src) return "";
@@ -1228,39 +1266,92 @@
   // اعمال وضعیت اتاق: اول مطمئن شو همان ویدیو باز است، بعد زمان/پخش را اصلاح کن
   function applyRoomState(data) {
     if (!data || !data.mediaId) return;
-    ensureSameMedia(data, function () { applyPlaybackState(data); });
+    ensureSameMedia(data, function (latest) { applyPlaybackState(latest || data); });
   }
   function ensureSameMedia(data, cb) {
     var info = currentMediaInfo();
     var myId = mediaIdOf(info.src);
-    if (!data.mediaId || data.mediaId === myId) { cb(); return; }
+    if (!data.mediaId || data.mediaId === myId) { cb(data); return; }
     if (!data.url) { setStatus("میزبان یک فایل محلی می‌بیند؛ همان ویدیو را باز کن تا همگام شوی."); return; }
-    if (mediaLoadPending && mediaLoadPending.url === data.url) return; // همان ویدیو در حال بارگذاری است
+    // همان ویدیو در حال بارگذاری است: وضعیت تازه را نگه دار تا وقتی بارگذاری
+    // تمام شد، تازه‌ترین وضعیت اعمال شود، نه وضعیت قدیمیِ لحظه شروع
+    if (mediaLoadPending && mediaLoadPending.url === data.url) { state.pendingStateData = data; return; }
+    // همین URL را همین اواخر یک بار بارگذاری کرده‌ایم و ویدیو هم باز است
+    // (مثلاً یک گوشی از پروکسی و دیگری مستقیم باز کرده ولی فیلم همان است):
+    // دوباره از اول بارگذاری نکن — این همان حلقه‌ای بود که تازه‌وارد را
+    // برای همیشه در لودینگ نگه می‌داشت. فقط صبر کن تا آماده شود.
+    if (state.lastLoadAttempt && state.lastLoadAttempt.url === data.url &&
+        Date.now() - state.lastLoadAttempt.at < 60000 && mediaReady()) {
+      state.pendingStateData = data;
+      waitForMediaReady(function () {
+        var latest = state.pendingStateData || data;
+        state.pendingStateData = null;
+        cb(latest);
+      });
+      return;
+    }
     var input = document.getElementById("urlInput");
     var btn = document.getElementById("playBtn");
     if (!input || !btn) return;
     setStatus("در حال باز کردن ویدیوی میزبان...");
     input.value = data.url;
     try { btn.click(); } catch (e) { return; }
+    state.lastLoadAttempt = { url: data.url, at: Date.now() };
+    state.pendingStateData = data;
     var tries = 0;
     var timer = setInterval(function () {
       tries++;
-      var v = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
-      var ready = false;
-      try { ready = v && v.currentSrc && v.readyState >= 1; } catch (e) {}
-      if (ready || tries >= 30) {
+      if (mediaReady() || tries >= 40) {
         clearInterval(timer);
         if (mediaLoadPending && mediaLoadPending.timer === timer) mediaLoadPending = null;
-        if (ready) cb();
+        var latest = state.pendingStateData || data;
+        state.pendingStateData = null;
+        // حتی اگر بعد از ۲۰ ثانیه هنوز آماده نبود، وضعیت را دور نینداز:
+        // applyPlaybackState خودش تا آمدن متادیتا صبر می‌کند
+        cb(latest);
       }
     }, 500);
     mediaLoadPending = { url: data.url, timer: timer };
   }
+  // صبر تا آماده شدن مدیا (متادیتا)، بعد فراخوانی cb — یک‌بار، با تایم‌اوت ۸ ثانیه
+  function waitForMediaReady(cb) {
+    if (mediaReady()) { cb(); return; }
+    var video = mediaElement();
+    var done = false;
+    var finish = function () { if (done) return; done = true; cb(); };
+    if (video) {
+      var onMeta = function () { try { video.removeEventListener("loadedmetadata", onMeta); } catch (e) {} finish(); };
+      try { video.addEventListener("loadedmetadata", onMeta); } catch (e) {}
+      setTimeout(function () { try { video.removeEventListener("loadedmetadata", onMeta); } catch (e) {} finish(); }, 8000);
+    } else setTimeout(finish, 1000);
+  }
   // اصلاح اختلاف زمانی: کمتر از ۰٫۲۵ ثانیه هیچ‌کاری نکن؛ ۰٫۲۵ تا ۱٫۵ ثانیه
   // سرعت را کمی تغییر بده؛ بیشتر از ۱٫۵ ثانیه مستقیم seek کن
   function applyPlaybackState(data) {
-    var video = (window.__urlPlayerMedia && window.__urlPlayerMedia()) || document.getElementById("video");
-    if (!video || !video.currentSrc) return;
+    var video = mediaElement();
+    if (!video) return;
+    // یوتیوب با iframe خودش پخش می‌شود و از بیرون قابل seek/pause نیست
+    var wrap = document.getElementById("playerWrap");
+    if (wrap && wrap.classList.contains("yt-active")) return;
+    // هنوز چیزی بارگذاری نشده؛ چیزی برای اصلاح نیست
+    var hasSrc = false;
+    try { hasSrc = !!(video.currentSrc || video.src); } catch (e) {}
+    if (!hasSrc) return;
+    // اگر هنوز متادیتا نیامده، seek کردنِ الان (قبل از loadedmetadata) در
+    // ویدیوی معمولی نادیده گرفته می‌شود؛ پس تا آماده شدن صبر کن و بعد با
+    // تازه‌ترین وضعیت اتاق دوباره اعمال کن
+    if (!mediaReady()) {
+      var v = video;
+      var done = false;
+      var retry = function () {
+        if (done) return; done = true;
+        applyPlaybackState(state.roomState || data);
+      };
+      var onMeta = function () { try { v.removeEventListener("loadedmetadata", onMeta); } catch (e) {} retry(); };
+      try { v.addEventListener("loadedmetadata", onMeta); } catch (e) {}
+      setTimeout(function () { try { v.removeEventListener("loadedmetadata", onMeta); } catch (e) {} retry(); }, 8000);
+      return;
+    }
     var playing = !!data.playing;
     var rate = (isFinite(data.rate) && data.rate > 0) ? data.rate : 1;
     var target = data.position || 0;
@@ -1275,6 +1366,21 @@
     try {
       if (adrift > 1.5) {
         try { video.currentTime = target; } catch (e) {}
+        // اگر seek واقعاً اعمال نشد (مثلاً movi هنوز در حال بافر بود)،
+        // ۱٫۵ ثانیه بعد با تازه‌ترین وضعیت یک بار دیگر تلاش کن
+        setTimeout(function () {
+          var v2 = mediaElement();
+          if (!v2 || !mediaReady()) return;
+          var t2 = target;
+          if (state.roomState && isFinite(state.roomState.position)) {
+            t2 = state.roomState.position || 0;
+            if (state.roomState.playing && state.roomState.updatedAt) {
+              var el2 = (Date.now() - state.roomState.updatedAt) / 1000;
+              if (el2 > 0 && el2 < 10) t2 += el2 * (state.roomState.rate || 1);
+            }
+          }
+          if (Math.abs(t2 - (v2.currentTime || 0)) > 2) { try { v2.currentTime = t2; } catch (e) {} }
+        }, 1500);
       } else if (adrift > 0.25) {
         var nudged = rate * (1 + Math.max(-0.05, Math.min(0.05, drift * 0.08)));
         try { video.playbackRate = nudged; } catch (e) {}
@@ -1308,6 +1414,9 @@
       video.addEventListener("play", function () { if (!state.applyingRemoteSync) sendLocalSync("play"); });
       video.addEventListener("pause", function () { if (!state.applyingRemoteSync) sendLocalSync("pause"); });
       video.addEventListener("seeked", function () { if (!state.applyingRemoteSync) sendLocalSync("seek"); });
+      // seeking همان لحظه تغییر currentTime می‌آید (قبل از کامل شدن seek)؛
+      // برای movi که seek را ناهمگام انجام می‌دهد مطمئن‌تر از seeked است
+      video.addEventListener("seeking", function () { if (!state.applyingRemoteSync) sendLocalSync("seek"); });
       video.addEventListener("ratechange", function () { if (!state.applyingRemoteSync && state.isHost && state.currentRoom) publishState(); });
       video.addEventListener("loadedmetadata", function () { if (state.isHost && state.currentRoom) publishState(); });
     });

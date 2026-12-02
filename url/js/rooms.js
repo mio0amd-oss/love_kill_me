@@ -85,6 +85,9 @@
     lastSeekSent: null,    // {time, at} — حذف تکرار seeked/seeking برای یک زمان
     lastLoadAttempt: null, // {url, at} — آخرین باری که ویدیوی میزبان را بارگذاری کردیم
     pendingStateData: null, // تازه‌ترین وضعیت رسیده، وقتی بارگذاری ویدیو هنوز تمام نشده
+    iAmHostEver: false,    // این گوشی در این اتاق میزبان شده؛ هیچ‌وقت وضعیت پخش دیگری را اعمال نمی‌کند
+    lastRemoteSeek: null,  // {time, at} — آخرین seek اعمال‌شده از روی دستور میزبان
+    lastRemoteApplyAt: 0,  // آخرین باری که وضعیت میزبان روی پخش اعمال شد
     directory: new Map() // اتاق‌های عمومی باز (فهرست مشترک روی بروکر)
   };
 
@@ -880,6 +883,7 @@
       // میزبان عوض شد: نسخه‌بندی وضعیت از اول شروع می‌شود
       if (prevHost !== data.id) { state.lastStateVersion = null; state.roomState = null; }
       state.isHost = (data.id === state.myClientId);
+      if (state.isHost) state.iAmHostEver = true;
       if (state.currentRoom) {
         state.currentRoom.isHost = state.isHost;
         state.currentRoom.hostName = data.name || state.currentRoom.hostName;
@@ -903,6 +907,9 @@
     publish(state.roomBase + "/host", { id: state.myClientId, name: state.userName }, true, 1);
     state.hostId = state.myClientId;
     state.isHost = true;
+    state.iAmHostEver = true;
+    state.lastRemoteApplyAt = 0;
+    state.lastRemoteSeek = null;
     state.currentRoom.isHost = true;
     state.currentRoom.hostName = state.userName;
     updateRoomHeader();
@@ -992,6 +999,9 @@
   }
 
   function onSync(data) {
+    // میزبان (یا کسی که دارد اتاق می‌سازد) هیچ‌وقت از کسی دستور پخش نمی‌گیرد؛
+    // وگرنه دستور عضو، میزبان را عقب می‌کشید و میزبان دوباره عضو را جلو می‌برد (پینگ‌پنگ)
+    if (state.iAmHostEver || (state.joinWait && state.joinWait.asCreate)) return;
     if (!data || !data.senderId || data.senderId === state.myClientId) return;
     if (state.hostId && data.senderId !== state.hostId) return;
     if (data.ts && data.ts < state.lastSyncTs) return; // < نه <=: دو seek در یک میلی‌ثانیه نباید دومی را بیندازد
@@ -1048,6 +1058,7 @@
     state.joinWait = null;
     state.currentRoom = { name: name, type: type, hostName: asHost ? state.userName : "", isHost: asHost, _password: password || "" };
     state.isHost = asHost;
+    if (asHost) state.iAmHostEver = true;
     publishMyPresence();
     state.loadingHistory = true;
     if (state.loadingTimer) clearTimeout(state.loadingTimer);
@@ -1180,6 +1191,9 @@
     state.lastStateVersion = null;
     state.pendingStateData = null;
     state.lastSeekSent = null;
+    state.iAmHostEver = false;
+    state.lastRemoteSeek = null;
+    state.lastRemoteApplyAt = 0;
     state.roomRate = 1;
     state.currentRoom = null;
     state.isHost = false;
@@ -1275,9 +1289,16 @@
     // currentTime می‌آید و برای movi که seek را ناهمگام انجام می‌دهد
     // مطمئن‌تر است)؛ تکرارِ همان زمان را نفرست
     const t = info.video.currentTime || 0;
+    // پژواک دستور از راه دور را نفرست: اگر همین چند ثانیه پیش با دستور
+    // میزبان seek یا play/pause شدیم، رویداد دیررسِ همان تغییر را پس نفرست؛
+    // وگرنه عضو میزبان را عقب می‌کشید و میزبان دوباره عضو را جلو می‌برد.
+    // (پرچم ۳۰۰ میلی‌ثانیه‌ای قبلی برای seek کندِ فایل راه‌دور کم بود)
     if (action === "seek") {
+      if (state.lastRemoteSeek && Date.now() - state.lastRemoteSeek.at < 5000 && Math.abs(t - state.lastRemoteSeek.time) < 1.5) return;
       if (state.lastSeekSent && Math.abs(t - state.lastSeekSent.time) < 0.5 && Date.now() - state.lastSeekSent.at < 800) return;
       state.lastSeekSent = { time: t, at: Date.now() };
+    } else if (state.lastRemoteApplyAt && Date.now() - state.lastRemoteApplyAt < 2000) {
+      return;
     }
     publish(state.roomBase + "/sync", { senderId: state.myClientId, action: action, time: t, ts: Date.now() }, false, 0);
     if (state.isHost) publishState(); // وضعیت retained را هم همان لحظه تازه کن
@@ -1344,6 +1365,7 @@
   }
   function onState(data) {
     if (!data) return;
+    if (state.iAmHostEver || (state.joinWait && state.joinWait.asCreate)) return; // میزبان/سازنده دنباله‌رو نیست
     if (data.senderId === state.myClientId) return; // پیام خودم
     if (!state.currentRoom && !state.joinWait) return; // به این اتاق مربوط نیست
     if (state.hostId && data.senderId !== state.hostId) return; // فقط وضعیت میزبان معتبر است
@@ -1455,8 +1477,10 @@
     var adrift = Math.abs(drift);
     state.roomRate = rate;
     state.applyingRemoteSync = true;
+    state.lastRemoteApplyAt = Date.now();
     try {
       if (adrift > 1.5) {
+        state.lastRemoteSeek = { time: target, at: Date.now() };
         try { video.currentTime = target; } catch (e) {}
         // اگر seek واقعاً اعمال نشد (مثلاً movi هنوز در حال بافر بود)،
         // ۱٫۵ ثانیه بعد با تازه‌ترین وضعیت یک بار دیگر تلاش کن

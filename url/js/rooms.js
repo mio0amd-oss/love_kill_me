@@ -43,7 +43,6 @@
     miniChat: null,
     miniChatHeader: null,
     miniChatTitle: null,
-    miniChatSizeBtn: null,
     livePublicRooms: null,
     miniChatCloseBtn: null,
     miniChatJoin: null,
@@ -415,6 +414,7 @@
     if (fab) fab.style.display = "none";
     syncMiniChat();
     applyMiniChatPosition();
+    applyMiniChatSize();
   }
   function closeMiniChat() {
     miniChatOpen = false;
@@ -436,10 +436,99 @@
     if (els.miniChatInputSlot) els.miniChatInputSlot.style.display = inRoom ? "" : "none";
     if (inRoom && els.chatMessages) els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
   }
-  function toggleMiniChatSize() {
+  // اندازه ذخیره‌شده پنل (درصد از قاب پخش) — با کشیدن لبه‌ها عوض می‌شود؛
+  // مقدار قدیمی "large"/"small" دکمه ⤢ نادیده گرفته می‌شود
+  function applyMiniChatSize() {
     if (!els.miniChat) return;
-    var large = els.miniChat.classList.toggle("large");
-    try { localStorage.setItem(MINI_CHAT_SIZE_KEY, large ? "large" : "small"); } catch (e) {}
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(MINI_CHAT_SIZE_KEY) || "null"); } catch (e) {}
+    if (s && isFinite(s.w) && isFinite(s.h)) {
+      els.miniChat.style.width = Math.max(10, Math.min(98, s.w)) + "%";
+      els.miniChat.style.height = Math.max(10, Math.min(98, s.h)) + "%";
+    }
+  }
+  // تغییر اندازه با کشیدن لبه‌ها و گوشه‌ها — با موس (دسکتاپ) و انگشت (موبایل)
+  // یکی است، چون Pointer Events هر دو را می‌گیرد؛ به هر اندازه دلخواه
+  function bindMiniChatResize() {
+    var panel = els.miniChat;
+    var wrap = document.getElementById("playerWrap");
+    if (!panel || !wrap) return;
+    ["n", "s", "e", "w", "ne", "nw", "se", "sw"].forEach(function (d) {
+      var h = document.createElement("div");
+      h.className = "mini-chat-resize " + d;
+      h.dataset.dir = d;
+      panel.appendChild(h);
+    });
+    var MIN_W = 180, MIN_H = 120, MARGIN = 4;
+    function isLocked() { return wrap.classList.contains("locked"); }
+    panel.querySelectorAll(".mini-chat-resize").forEach(function (handle) {
+      handle.addEventListener("pointerdown", function (e) {
+        if (isLocked() || !miniChatOpen) return;
+        e.stopPropagation();
+        e.preventDefault();
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+        // جای فعلی پنل را به left/top پیکسلی تبدیل کن تا کشیدن لبه چپ/بالا هم درست کار کند
+        var wr = wrap.getBoundingClientRect();
+        var pr = panel.getBoundingClientRect();
+        panel.style.left = (pr.left - wr.left) + "px";
+        panel.style.top = (pr.top - wr.top) + "px";
+        panel.style.right = "auto";
+        panel.style.bottom = "auto";
+        panel.style.width = pr.width + "px";
+        panel.style.height = pr.height + "px";
+        var dir = handle.dataset.dir;
+        var st = { dir: dir, x: e.clientX, y: e.clientY, left: pr.left - wr.left, top: pr.top - wr.top, w: pr.width, h: pr.height, wrapW: wr.width, wrapH: wr.height };
+        function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+        function move(ev) {
+          var dx = ev.clientX - st.x, dy = ev.clientY - st.y;
+          var left = st.left, top = st.top, w = st.w, h = st.h;
+          if (st.dir.indexOf("e") !== -1) w = st.w + dx;
+          if (st.dir.indexOf("s") !== -1) h = st.h + dy;
+          if (st.dir.indexOf("w") !== -1) { w = st.w - dx; left = st.left + dx; }
+          if (st.dir.indexOf("n") !== -1) { h = st.h - dy; top = st.top + dy; }
+          // کمترین اندازه برای اینکه هنوز قابل استفاده بماند؛ بیشترین اندازه
+          // تقریباً کل قاب — دید کاربر را محدود نمی‌کنیم
+          if (w < MIN_W) { if (st.dir.indexOf("w") !== -1) left -= (MIN_W - w); w = MIN_W; }
+          if (h < MIN_H) { if (st.dir.indexOf("n") !== -1) top -= (MIN_H - h); h = MIN_H; }
+          if (left < MARGIN) { if (st.dir.indexOf("w") !== -1) w -= (MARGIN - left); left = MARGIN; }
+          if (top < MARGIN) { if (st.dir.indexOf("n") !== -1) h -= (MARGIN - top); top = MARGIN; }
+          if (left + w > st.wrapW - MARGIN) w = st.wrapW - MARGIN - left;
+          if (top + h > st.wrapH - MARGIN) h = st.wrapH - MARGIN - top;
+          if (w < MIN_W) w = MIN_W;
+          if (h < MIN_H) h = MIN_H;
+          panel.style.left = left + "px";
+          panel.style.top = top + "px";
+          panel.style.width = w + "px";
+          panel.style.height = h + "px";
+          if (ev.preventDefault) ev.preventDefault();
+        }
+        function up() {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", up);
+          handle.removeEventListener("pointercancel", up);
+          // جای و اندازه را به درصد ذخیره کن تا بعد از رفرش و چرخش گوشی هم بماند
+          var wr2 = wrap.getBoundingClientRect();
+          var pr2 = panel.getBoundingClientRect();
+          if (wr2.width && wr2.height) {
+            miniChatPos = { x: Math.round(((pr2.left - wr2.left) / wr2.width) * 1000) / 10, y: Math.round(((pr2.top - wr2.top) / wr2.height) * 1000) / 10 };
+            panel.style.left = miniChatPos.x + "%";
+            panel.style.top = miniChatPos.y + "%";
+            panel.style.width = (Math.round((pr2.width / wr2.width) * 1000) / 10) + "%";
+            panel.style.height = (Math.round((pr2.height / wr2.height) * 1000) / 10) + "%";
+            try {
+              localStorage.setItem(MINI_CHAT_POS_KEY, JSON.stringify(miniChatPos));
+              localStorage.setItem(MINI_CHAT_SIZE_KEY, JSON.stringify({
+                w: Math.round((pr2.width / wr2.width) * 1000) / 10,
+                h: Math.round((pr2.height / wr2.height) * 1000) / 10
+              }));
+            } catch (err) {}
+          }
+        }
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", up);
+        handle.addEventListener("pointercancel", up);
+      });
+    });
   }
   // جای پیش‌فرض: پایین‌راست، بالای نوار کنترل (مثل دکمه چت)؛ یا جای ذخیره‌شده
   function applyMiniChatPosition() {
@@ -460,6 +549,9 @@
   function resetMiniChatPosition() {
     miniChatPos = null;
     try { localStorage.removeItem(MINI_CHAT_POS_KEY); } catch (e) {}
+    // دابل‌کلیک روی هدر، اندازه را هم به پیش‌فرض برمی‌گرداند
+    try { localStorage.removeItem(MINI_CHAT_SIZE_KEY); } catch (e) {}
+    if (els.miniChat) { els.miniChat.style.width = ""; els.miniChat.style.height = ""; }
     applyMiniChatPosition();
   }
   // کشیدن پنل از روی هدر — همان الگوی زیرنویس: Pointer Events، آستانه ۸px، موقعیت درصدی
@@ -1494,7 +1586,6 @@
     els.miniChat = $("#miniChat");
     els.miniChatHeader = $("#miniChatHeader");
     els.miniChatTitle = $("#miniChatTitle");
-    els.miniChatSizeBtn = $("#miniChatSizeBtn");
     els.miniChatCloseBtn = $("#miniChatCloseBtn");
     els.miniChatJoin = $("#miniChatJoin");
     els.miniChatRoomInput = $("#miniChatRoomInput");
@@ -1508,7 +1599,7 @@
         rowParent: els.chatInputRow.parentNode, rowNext: els.chatInputRow.nextSibling
       };
     }
-    try { if (localStorage.getItem(MINI_CHAT_SIZE_KEY) === "large" && els.miniChat) els.miniChat.classList.add("large"); } catch (e) {}
+    applyMiniChatSize();
     if (els.miniChat) {
       // لمس پنل نباید ویدیو را pause کند (هندلرهای پخش روی خود ویدیو هستند)
       els.miniChat.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
@@ -1520,24 +1611,11 @@
       document.addEventListener("fullscreenchange", repositionMiniChat);
       document.addEventListener("webkitfullscreenchange", repositionMiniChat);
     }
-    if (els.miniChatSizeBtn) {
-      // سه مسیر با حذف تکراری: pointerdown همان لحظه لمس دکمه می‌گیرد (قبل از هر drag/capture)،
-      // و اگر مرورگر click را قورت داد، pointerup کار را می‌کند
-      var sizeTap = function (e) {
-        e.stopPropagation();
-        var now = Date.now();
-        if (now - lastSizeToggle < 400) return;
-        lastSizeToggle = now;
-        toggleMiniChatSize();
-      };
-      els.miniChatSizeBtn.addEventListener("pointerdown", sizeTap);
-      els.miniChatSizeBtn.addEventListener("click", sizeTap);
-      els.miniChatSizeBtn.addEventListener("pointerup", sizeTap);
-    }
     if (els.miniChatCloseBtn) els.miniChatCloseBtn.addEventListener("click", function (e) { e.stopPropagation(); closeMiniChat(); });
     if (els.miniChatJoinBtn) els.miniChatJoinBtn.addEventListener("click", joinFromMiniChat);
     if (els.miniChatRoomInput) els.miniChatRoomInput.addEventListener("keydown", function (e) { if (e.key === "Enter") joinFromMiniChat(); });
     bindMiniChatDrag();
+    bindMiniChatResize();
 
     if (els.leaveRoomBtn) els.leaveRoomBtn.addEventListener("click", function () { leaveRoom(false); });
     if (els.copyInviteBtn) els.copyInviteBtn.addEventListener("click", function () {

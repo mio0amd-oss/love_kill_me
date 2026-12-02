@@ -338,8 +338,9 @@ select { min-width: 120px; }
   bottom: 132px;
   z-index: 10;
   width: 260px; height: 180px;
-  max-width: calc(100% - 24px);
-  max-height: calc(100% - 60px);
+  min-width: 180px; min-height: 120px;
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 8px);
   display: flex; flex-direction: column;
   background: rgba(10,10,16,.88);
   border: 1px solid rgba(255,255,255,.25);
@@ -351,7 +352,19 @@ select { min-width: 120px; }
   color: var(--text);
 }
 .mini-chat.hidden { display: none; }
-.mini-chat.large { width: 340px; height: 300px; }
+/* دستگیره‌های تغییر اندازه: چهار لبه + چهار گوشه — کادر را با موس یا انگشت
+   به هر اندازه دلخواه بکش (دسکتاپ و موبایل یکی است: Pointer Events) */
+.mini-chat-resize { position: absolute; z-index: 6; touch-action: none; }
+.mini-chat-resize.n { top: 0; left: 12px; right: 12px; height: 10px; cursor: ns-resize; }
+.mini-chat-resize.s { bottom: 0; left: 12px; right: 12px; height: 10px; cursor: ns-resize; }
+.mini-chat-resize.e { right: 0; top: 12px; bottom: 12px; width: 10px; cursor: ew-resize; }
+.mini-chat-resize.w { left: 0; top: 12px; bottom: 12px; width: 10px; cursor: ew-resize; }
+.mini-chat-resize.ne { top: 0; right: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+.mini-chat-resize.nw { top: 0; left: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.mini-chat-resize.se { bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.mini-chat-resize.sw { bottom: 0; left: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+/* نشانه کوچک گوشه پایین‌راست تا معلوم باشد کادر کشیدنی است */
+.mini-chat-resize.se::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px; border-right: 2px solid rgba(255,255,255,.55); border-bottom: 2px solid rgba(255,255,255,.55); border-bottom-right-radius: 3px; }
 .mini-chat-header {
   display: flex; align-items: center; gap: 6px;
   padding: 6px 8px;

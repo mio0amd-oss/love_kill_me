@@ -1062,14 +1062,15 @@
     publishMyPresence();
     state.loadingHistory = true;
     if (state.loadingTimer) clearTimeout(state.loadingTimer);
+    // وضعیت پخش را همان لحظه اعمال کن — ویدیو نباید منتظر تاریخچه چت بماند
+    // (اگر وضعیت زودتر رسیده بود، onState موقع joinWait از قبل لود را شروع کرده است)
+    if (state.roomState) applyRoomState(state.roomState);
     state.loadingTimer = setTimeout(function () {
       state.loadingHistory = false;
       state.messages.sort(function (a, b) { return a.timestamp - b.timestamp; });
       renderMessages(true);
       // اگر اتاق میزبانی ندارد (مثلاً اطلاعات قدیمی مانده)، قدیمی‌ترین عضو میزبان می‌شود
       if (!state.hostId) maybeClaimHost();
-      // وضعیت retained اتاق (اگر قبل از ورود رسیده بود) را حالا اعمال کن
-      if (state.roomState) applyRoomState(state.roomState);
     }, 1500);
     renderCurrentRoom();
     renderMembers();
@@ -1374,7 +1375,13 @@
       state.lastStateVersion = data.v;
     }
     state.roomState = data;
-    if (!state.currentRoom) return; // هنوز وارد اتاق نشده‌ام؛ موقع ورود اعمال می‌شود
+    if (!state.currentRoom) {
+      // هنوز وارد اتاق نشده‌ام، ولی ویدیوی میزبان را همان لحظه شروع کن تا
+      // لودش با دست‌به‌دست شدنِ اتاق هم‌زمان شود، نه بعد از آن؛ فقط برای
+      // اتاق عمومی (خصوصی اول باید میزبان قبول کند)
+      if (state.joinWait && state.joinWait.info && state.joinWait.info.type !== "private") applyRoomState(data);
+      return;
+    }
     applyRoomState(data);
   }
   // اعمال وضعیت اتاق: اول مطمئن شو همان ویدیو باز است، بعد زمان/پخش را اصلاح کن

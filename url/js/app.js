@@ -390,19 +390,47 @@
       // در صورت شکست probe، مسیر native قبلی بدون تغییر ادامه پیدا می‌کند.
       if (Utils.extOf(url) === "mkv") {
         const proxyUrl = getStreamProxyUrl(url);
-        if (proxyUrl && await tryMoviUrl(proxyUrl, url, 15000)) return;
-        if (await tryMoviUrl(url, url, 8000)) return;
-        // probe ناموفق بود: به‌جای ناپدید شدن چنجر، دلیلش را در منوی صوت نشان بده
+        // مسابقه ۳ ثانیه‌ای برای خواندن ترک‌ها: اگر probe زود جواب داد با movi
+        // (صوت فارسی) شروع کن؛ وگرنه پخش معمولی را همان لحظه شروع کن و probe
+        // را در پس‌زمینه ادامه بده تا وقتی ترک‌ها خوانده شدند، از همان جای
+        // فیلم به movi برود — عضو چند ثانیه به فیلم نمی‌رسد
+        const candidates = [];
+        if (proxyUrl) candidates.push(proxyUrl);
+        candidates.push(url);
+        let fastOk = false;
+        let anySlow = false;
+        for (const cand of candidates) {
+          const probe = tryMoviUrl(cand, url, 15000, { hotSwap: true, quiet: true });
+          const raced = await Promise.race([
+            probe,
+            new Promise(function (res) { setTimeout(function () { res("slow"); }, 3000); })
+          ]);
+          if (state.currentUrl !== url) return; // تا الان ویدیوی دیگری باز شده
+          if (raced === true) { fastOk = true; break; }
+          if (raced === "slow") { anySlow = true; break; }
+          // raced === false: این کاندید زود ناموفق شد؛ بعدی را امتحان کن
+        }
+        if (fastOk) {
+          if (state.moviActive) {
+            try { if (els.movi.paused) startMoviPlayback(); } catch (e) {}
+          }
+          return;
+        }
+        if (state.currentUrl !== url) return;
+        // پخش معمولی را همان لحظه شروع کن
         els.audioTrack.innerHTML = "";
-        const noTr = document.createElement("option");
-        noTr.value = "";
-        noTr.disabled = true;
-        noTr.textContent = "ترک‌ها خوانده نشد";
-        els.audioTrack.appendChild(noTr);
+        const tr = document.createElement("option");
+        tr.value = "";
+        tr.disabled = true;
+        tr.textContent = anySlow ? "در حال خواندن ترک‌ها..." : "ترک‌ها خوانده نشد";
+        els.audioTrack.appendChild(tr);
         els.audioTrack.parentElement.classList.add("multi-audio");
-        setStatus("ترک‌های صوتی خوانده نشد؛ با پخش معمولی ادامه می‌دهم — در پس‌زمینه دوباره تلاش می‌کنم.");
+        setStatus(anySlow
+          ? "در حال پخش — ترک‌های صوتی در پس‌زمینه خوانده می‌شوند..."
+          : "ترک‌های صوتی خوانده نشد؛ با پخش معمولی ادامه می‌دهم — در پس‌زمینه دوباره تلاش می‌کنم.");
         if (proxyUrl) startMoviRetry(proxyUrl, url);
       }
+      if (state.currentUrl !== url) return; // تا الان ویدیوی دیگری باز شده
       const controller = await Streaming.play(els.video, url, {
         onStatus: function (m) { setStatus(m); },
         onError: function (m) { showError(m); },
@@ -589,6 +617,11 @@
         try { movi.removeAttribute("src"); movi.load(); } catch (e) {}
         return false;
       }
+      // اگر کاربر تا الان ویدیوی دیگری را باز کرده، این probe قدیمی را نادیده بگیر
+      if (state.currentUrl && state.currentUrl !== (originalUrl || url)) {
+        try { movi.removeAttribute("src"); movi.load(); } catch (e) {}
+        return false;
+      }
       state.currentUrl = originalUrl || url;
       state.moviTracks = tracks;
       // تعویض داغ (hot-swap): وقتی probe در پس‌زمینه موفق شد، فیلم از همان
@@ -606,6 +639,8 @@
         // نادیده گرفته می‌شود و فیلم از اول شروع می‌شود (باگ تست v36)
         try { nativeVideo.pause(); } catch (e) {}
         const doSwap = function () {
+          // اگر پخش movi تا الان شروع شده (probe سریعِ اول)، چیزی را برنگردان
+          try { if (!els.movi.paused) return; } catch (e) {}
           try { els.movi.currentTime = swapTime; } catch (e) {}
           if (wasPlaying) startMoviPlayback();
           else els.playPauseBtn.innerHTML = ICONS.play;
@@ -647,7 +682,16 @@
       state.moviRetryCount++;
       if (state.moviRetryCount > 4) {
         stopMoviRetry();
-        if (state.currentUrl === originalUrl) setStatus("ترک‌های صوتی خوانده نشد — برای تعویض صوت، فایل را دانلود کن و از «انتخاب فایل» باز کن.");
+        if (state.currentUrl === originalUrl) {
+          setStatus("ترک‌های صوتی خوانده نشد — برای تعویض صوت، فایل را دانلود کن و از «انتخاب فایل» باز کن.");
+          try {
+            els.audioTrack.innerHTML = "";
+            const noTr = document.createElement("option");
+            noTr.value = ""; noTr.disabled = true; noTr.textContent = "ترک‌ها خوانده نشد";
+            els.audioTrack.appendChild(noTr);
+            els.audioTrack.parentElement.classList.add("multi-audio");
+          } catch (e) {}
+        }
         return;
       }
       state.moviRetryBusy = true;
